@@ -508,6 +508,9 @@ var reservedRouteNamespaces = []string{
 	"/usage-logs",
 	"/users",
 	"/wallet",
+	"/partners",
+	"/studio-models",
+	"/wallet-transfers",
 }
 
 func (g *RoutingGeneration) Get(key string) (*LoadedPlugin, bool) {
