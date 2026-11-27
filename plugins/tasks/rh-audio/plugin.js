@@ -134,8 +134,197 @@ export const meta = {
     },
   ],
   routes: [
-    { method: "POST", path: "/rh-audio/v1/audio/generations", type: "submit", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "GET", path: "/rh-audio/v1/tasks/:task_id", type: "query", render: "renderTask" },
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: Object.keys(PROFILES), decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
+  ],
+};
+
+const QWEN_TTS_VOICES = [
+  "Cherry", "Serena", "Ethan", "Chelsie", "Momo", "Vivian", "Moon", "Maia",
+  "Kai", "Nofish", "Bella", "Jennifer", "Ryan", "Katerina", "Aiden", "Eldric Sage",
+  "Mia", "Mochi", "Bellona", "Vincent", "Bunny", "Neil", "Elias", "Arthur",
+  "Nini", "Seren", "Pip", "Stella", "Bodega", "Sonrisa", "Alek", "Dolce",
+  "Sohee", "Ono Anna", "Lenn", "Emilien", "Andre", "Radio Gol", "Jada", "Dylan",
+  "Li", "Marcus", "Roy", "Peter", "Sunny", "Eric", "Rocky", "Kiki",
+];
+const MINIMAX_TTS_VOICES = [
+  "Chinese_wenrounvxing", "Wise_Woman", "Friendly_Person", "Inspirational_girl",
+  "Deep_Voice_Man", "Calm_Woman", "Casual_Guy", "Lively_Girl",
+  "Patient_Man", "Young_Knight", "Determined_Man", "Lovely_Girl",
+  "Decent_Boy", "Imposing_Manner", "Elegant_Man", "Abbess",
+  "Sweet_Girl_2", "Exuberant_Girl",
+];
+
+export const studioCatalog = {
+  models: [
+    {
+      id: QWEN_MODEL,
+      display_name: { "en-US": "Qwen3 TTS Flash", "zh-CN": "通义千问 Qwen3 TTS Flash" },
+      brand_id: "alibaba",
+      brand_name: "Alibaba",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["tts"],
+      parameters: [
+        {
+          key: "voice",
+          type: "enum",
+          required: true,
+          default: "Cherry",
+          options: QWEN_TTS_VOICES,
+          label: { "en-US": "Voice", "zh-CN": "音色" },
+          description: { "en-US": "Qwen system voice.", "zh-CN": "通义千问系统音色。" },
+        },
+        {
+          key: "languageType",
+          type: "enum",
+          default: "Auto",
+          options: QWEN_TTS_LANGUAGES,
+          label: { "en-US": "Language", "zh-CN": "语言" },
+          description: { "en-US": "Language of the input text; Auto detects it.", "zh-CN": "输入文本语言；Auto 为自动检测。" },
+        },
+      ],
+    },
+    {
+      id: MINIMAX_TTS_MODEL,
+      display_name: { "en-US": "MiniMax Speech 2.8 HD", "zh-CN": "MiniMax 语音合成 2.8 HD" },
+      brand_id: "minimax",
+      brand_name: "MiniMax",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["tts"],
+      parameters: [
+        {
+          key: "voice_id",
+          type: "string",
+          required: true,
+          default: "Chinese_wenrounvxing",
+          options: MINIMAX_TTS_VOICES,
+          label: { "en-US": "Voice ID", "zh-CN": "音色 ID" },
+          description: { "en-US": "MiniMax system or cloned voice ID.", "zh-CN": "MiniMax 系统音色或克隆音色 ID。" },
+        },
+        { key: "speed", type: "number", default: 1, min: 0.5, max: 2, step: 0.1, label: { "en-US": "Speed", "zh-CN": "语速" } },
+        { key: "volume", type: "number", default: 1, min: 0.1, max: 10, step: 0.1, label: { "en-US": "Volume", "zh-CN": "音量" } },
+        { key: "pitch", type: "number", default: 0, min: -12, max: 12, step: 1, label: { "en-US": "Pitch", "zh-CN": "音调" } },
+        {
+          key: "emotion",
+          type: "enum",
+          default: "",
+          options: ["", ...Array.from(MINIMAX_TTS_EMOTIONS)],
+          label: { "en-US": "Emotion", "zh-CN": "情绪" },
+          description: { "en-US": "Empty lets the model pick emotion adaptively.", "zh-CN": "留空则由模型根据文本自适应情绪。" },
+        },
+        { key: "english_normalization", type: "boolean", default: false, label: { "en-US": "English Normalization", "zh-CN": "英文文本规范化" } },
+        { key: "pronunciation_dict", type: "string", label: { "en-US": "Pronunciation Dictionary", "zh-CN": "发音词典" } },
+      ],
+    },
+    {
+      id: MINIMAX_VOICE_CLONE_MODEL,
+      display_name: { "en-US": "MiniMax Voice Clone", "zh-CN": "MiniMax 音色克隆" },
+      brand_id: "minimax",
+      brand_name: "MiniMax",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["voice_clone"],
+      canvas_slots: {
+        input_slots: [{ key: "audio", type: "audio", required: true, min_count: 1, max_count: 1, accept: ["audio/*"] }],
+      },
+      parameters: [
+        { key: "voice_id", type: "string", required: true, label: { "en-US": "Custom Voice ID", "zh-CN": "自定义音色 ID" } },
+        { key: "clone_model", type: "enum", default: "speech-02-hd", options: MINIMAX_VOICE_CLONE_MODELS, label: { "en-US": "Target Model", "zh-CN": "目标模型" } },
+        { key: "reference_text", type: "string", label: { "en-US": "Reference Text", "zh-CN": "参考文本" } },
+        { key: "accuracy", type: "number", default: 0.7, min: 0, max: 1, step: 0.05, label: { "en-US": "Accuracy", "zh-CN": "相似度" } },
+        { key: "noise_reduction", type: "boolean", default: false, label: { "en-US": "Noise Reduction", "zh-CN": "降噪" } },
+        { key: "volume_normalization", type: "boolean", default: false, label: { "en-US": "Volume Normalization", "zh-CN": "音量归一化" } },
+      ],
+    },
+    {
+      id: DOUBAO_TTS_MODEL,
+      display_name: { "en-US": "Doubao Seed TTS 2.0", "zh-CN": "豆包 Seed TTS 2.0" },
+      brand_id: "bytedance",
+      brand_name: "ByteDance",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["tts"],
+      parameters: [
+        {
+          key: "speaker",
+          type: "string",
+          required: true,
+          default: "zh_male_shaonianzixin_uranus_bigtts",
+          options: ["zh_male_shaonianzixin_uranus_bigtts"],
+          label: { "en-US": "Speaker", "zh-CN": "音色" },
+        },
+        { key: "format", type: "enum", default: "mp3", options: ["mp3", "wav", "ogg_opus", "pcm"], label: { "en-US": "Format", "zh-CN": "音频格式" } },
+        { key: "sample_rate", type: "enum", default: "24000", options: ["8000", "16000", "22050", "24000", "32000", "44100", "48000"], label: { "en-US": "Sample Rate", "zh-CN": "采样率" } },
+        { key: "speech_rate", type: "number", default: 0, min: -50, max: 100, step: 1, label: { "en-US": "Speech Rate", "zh-CN": "语速" } },
+        { key: "loudness_rate", type: "number", default: 0, min: -50, max: 100, step: 1, label: { "en-US": "Loudness Rate", "zh-CN": "音量" } },
+        { key: "bit_rate", type: "number", default: 64000, min: 64000, max: 160000, step: 1000, label: { "en-US": "Bit Rate", "zh-CN": "比特率" } },
+        { key: "pitch", type: "number", default: 0, min: -12, max: 12, step: 1, label: { "en-US": "Pitch", "zh-CN": "音调" } },
+        { key: "enable_subtitle", type: "boolean", default: false, label: { "en-US": "Enable Subtitle", "zh-CN": "返回字幕时间戳" } },
+        { key: "explicit_language", type: "enum", default: "", options: DOUBAO_TTS_EXPLICIT_LANGUAGES, label: { "en-US": "Explicit Language", "zh-CN": "指定语言" } },
+        { key: "explicit_dialect", type: "string", label: { "en-US": "Explicit Dialect", "zh-CN": "指定方言" } },
+        { key: "max_length_to_filter_parenthesis", type: "enum", default: 100, options: [0, 100], label: { "en-US": "Parenthesis Filter", "zh-CN": "括号过滤" } },
+        { key: "silence_duration", type: "number", min: 0, max: 30000, step: 1, label: { "en-US": "Silence Duration (ms)", "zh-CN": "尾静音时长（毫秒）" } },
+        { key: "disable_markdown_filter", type: "boolean", default: false, label: { "en-US": "Disable Markdown Filter", "zh-CN": "禁用 Markdown 过滤" } },
+        { key: "disable_emoji_filter", type: "boolean", default: false, label: { "en-US": "Disable Emoji Filter", "zh-CN": "禁用 Emoji 过滤" } },
+        { key: "enable_latex_tn", type: "boolean", default: false, label: { "en-US": "Enable LaTeX TN", "zh-CN": "启用 LaTeX 规范化" } },
+      ],
+    },
+    {
+      id: DOUBAO_SEED_AUDIO_MODEL,
+      display_name: { "en-US": "Doubao Seed Audio 1.0", "zh-CN": "豆包 Seed Audio 1.0" },
+      brand_id: "bytedance",
+      brand_name: "ByteDance",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["tts", "audio_generation"],
+      canvas_slots: {
+        input_slots: [
+          { key: "images", type: "image", required: false, min_count: 0, max_count: 1, accept: ["image/*"] },
+          { key: "videos", type: "video", required: false, min_count: 0, max_count: 1, accept: ["video/*"] },
+          { key: "audios", type: "audio", required: false, min_count: 0, max_count: 1, accept: ["audio/*"] },
+        ],
+      },
+      parameters: [
+        {
+          key: "speaker",
+          type: "string",
+          required: false,
+          label: { "en-US": "Speaker", "zh-CN": "音色" },
+          description: { "en-US": "System voice, used when no reference audio, video or image is connected.", "zh-CN": "未连接参考音频、视频或图片时使用的系统音色。" },
+        },
+        { key: "format", type: "enum", default: "wav", options: ["wav", "mp3", "pcm", "ogg_opus"], label: { "en-US": "Format", "zh-CN": "音频格式" } },
+        { key: "sample_rate", type: "enum", default: "24000", options: ["8000", "16000", "24000", "32000", "44100"], label: { "en-US": "Sample Rate", "zh-CN": "采样率" } },
+        { key: "speech_rate", type: "number", default: 0, min: -50, max: 100, step: 1, label: { "en-US": "Speech Rate", "zh-CN": "语速" } },
+        { key: "loudness_rate", type: "number", default: 0, min: -50, max: 100, step: 1, label: { "en-US": "Loudness Rate", "zh-CN": "音量" } },
+        { key: "pitch_rate", type: "number", default: 0, min: -12, max: 12, step: 1, label: { "en-US": "Pitch Rate", "zh-CN": "音调" } },
+        { key: "reference_start", type: "number", min: 0, step: 0.1, label: { "en-US": "Reference Start (s)", "zh-CN": "参考起始时间（秒）" } },
+        { key: "reference_end", type: "number", min: 0, step: 0.1, label: { "en-US": "Reference End (s)", "zh-CN": "参考结束时间（秒）" } },
+      ],
+    },
+    {
+      id: MUREKA_MODEL,
+      display_name: { "en-US": "Mureka v9", "zh-CN": "Mureka v9 音乐生成" },
+      brand_id: "mureka",
+      brand_name: "Mureka",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["song", "instrumental", "lyrics", "custom_music", "instrumental_music"],
+      canvas_slots: { count: { min: 1, max: 3, default: 1 } },
+      parameters: [
+        { key: "mode", type: "enum", required: true, default: "song", options: ["song", "instrumental", "lyrics"], label: { "en-US": "Mode", "zh-CN": "模式" } },
+        { key: "n", type: "enum", default: 1, min: 1, max: 3, step: 1, options: [1, 2, 3], label: { "en-US": "Tracks", "zh-CN": "生成首数" } },
+        { key: "style", type: "string", label: { "en-US": "Style", "zh-CN": "音乐风格" }, description: { "en-US": "Optional music style, mood and instrumentation, up to 1024 characters.", "zh-CN": "可选音乐风格、情绪与配器描述，最多 1024 字符。" } },
+        { key: "lyrics", type: "string", label: { "en-US": "Lyrics", "zh-CN": "歌词" }, description: { "en-US": "Custom lyrics for song generation.", "zh-CN": "歌曲生成的自定义歌词。" } },
+      ],
+    },
   ],
 };
 
@@ -762,6 +951,55 @@ export function buildContentRequest(ctx) {
   return { url: entry.url, method: method, credentialless: true };
 }
 
+function studioAudioArtifacts(ctx, data) {
+  const ctxArtifacts = ctx && ctx.artifacts && typeof ctx.artifacts === "object" && !Array.isArray(ctx.artifacts) ? ctx.artifacts : null;
+  if (ctxArtifacts) {
+    const mapped = [];
+    for (const item of Object.values(ctxArtifacts)) {
+      if (!item || typeof item !== "object" || !trimmed(item.url)) continue;
+      mapped.push({
+        key: trimmed(item.key) || "audio-" + mapped.length,
+        type: trimmed(item.type) || "audio",
+        url: trimmed(item.url),
+        mime_type: trimmed(item.mimeType) || trimmed(item.mime_type) || "audio/mpeg",
+      });
+    }
+    if (mapped.length > 0) return mapped;
+  }
+  return audioEntries(data).map(function (entry, index) {
+    return {
+      key: "audio-" + index,
+      type: "audio",
+      url: entry.url,
+      mime_type: mimeType(entry.outputType) || "audio/mpeg",
+    };
+  });
+}
+
+function renderStudioAudioEnvelope(ctx, task) {
+  const status = String((task && task.status) || "").toUpperCase();
+  const reason = trimmed(task && task.fail_reason);
+  return {
+    task_id: (task && task.task_id) || "",
+    status: status,
+    progress: (task && task.progress) || "",
+    artifacts: status === "SUCCESS" ? studioAudioArtifacts(ctx, task && task.data) : [],
+    error: status === "FAILURE" || reason ? { code: "task_failed", message: reason || "RunningHub task failed" } : null,
+  };
+}
+
+const MUREKA_STUDIO_CAPABILITY_TO_MODE = {
+  instrumental_music: "instrumental",
+  bgm: "instrumental",
+  instrumental: "instrumental",
+  custom_music: "song",
+  song_generation: "song",
+  music_generation: "song",
+  song: "song",
+  lyrics_generation: "lyrics",
+  lyrics: "lyrics",
+};
+
 export const native = {
   decodeSubmit: function (ctx) {
     if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
@@ -772,11 +1010,73 @@ export const native = {
     const action = model === MUREKA_MODEL && requestBody.mode === "lyrics" ? LYRICS_ACTION : "audio_generation";
     return { kind: "submit", model: model, action: action, requestBody: requestBody };
   },
+  decodeStudioSubmit: function (ctx) {
+    if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
+    const envelope = object(ctx.body.value, "request body must be an object");
+    const model = trimmed(envelope.model);
+    profileFor(model);
+    const inputs = envelope.inputs && typeof envelope.inputs === "object" && !Array.isArray(envelope.inputs) ? envelope.inputs : {};
+    const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
+    const flat = Object.assign({ model: model }, params);
+    const capability = trimmed(envelope.capability);
+    if (model === MUREKA_MODEL && (!hasOwn(flat, "mode") || !trimmed(flat.mode))) {
+      flat.mode = MUREKA_STUDIO_CAPABILITY_TO_MODE[capability] || capability || "song";
+    }
+    const prompt = trimmed(envelope.prompt);
+    if (prompt) {
+      if (model === DOUBAO_SEED_AUDIO_MODEL && !hasOwn(flat, "text_prompt")) flat.text_prompt = prompt;
+      else if (model === MUREKA_MODEL) {
+        if (flat.mode === "song" && !hasOwn(flat, "lyrics") && !hasOwn(flat, "prompt")) flat.prompt = prompt;
+        else if (!hasOwn(flat, "prompt")) flat.prompt = prompt;
+      } else if (!hasOwn(flat, "text")) {
+        flat.text = prompt;
+      }
+    }
+    const audioList = Array.isArray(inputs.audios)
+      ? inputs.audios
+      : Array.isArray(inputs.audio)
+        ? inputs.audio
+        : Array.isArray(inputs.media)
+          ? inputs.media
+          : [];
+    const audio = audioList.length > 0 ? audioList[0] : null;
+    const audioURL = typeof audio === "string" ? trimmed(audio) : trimmed(audio && audio.url);
+    if (model === MINIMAX_VOICE_CLONE_MODEL && audioURL && !hasOwn(flat, "audio_url")) {
+      flat.audio_url = audioURL;
+    }
+    if (model === DOUBAO_SEED_AUDIO_MODEL) {
+      if (hasOwn(flat, "reference_audio")) delete flat.reference_audio;
+      if (audioURL && !hasOwn(flat, "audio_url") && !hasOwn(flat, "speaker")) {
+        flat.audio_url = audioURL;
+      }
+      const imageList = Array.isArray(inputs.images) ? inputs.images : Array.isArray(inputs.image) ? inputs.image : [];
+      const image = imageList.length > 0 ? imageList[0] : null;
+      const imageURL = typeof image === "string" ? trimmed(image) : trimmed(image && image.url);
+      if (imageURL && !hasOwn(flat, "image_url") && !hasOwn(flat, "audio_url") && !hasOwn(flat, "speaker")) {
+        flat.image_url = imageURL;
+      }
+    }
+    const requestBody = requestForModel(model, flat);
+    const action = model === MUREKA_MODEL && requestBody.mode === "lyrics" ? LYRICS_ACTION : "audio_generation";
+    return { kind: "submit", model: model, action: action, requestBody: requestBody };
+  },
   renderSubmitted: function (_ctx, task) {
     return { task_id: task.task_id || "", status: task.status || "SUBMITTED" };
   },
+  renderStudioSubmitted: function (_ctx, task) {
+    return {
+      task_id: (task && task.task_id) || "",
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
+  },
   renderTask: function (_ctx, task) {
     return nativeTask(task);
+  },
+  renderStudioTask: function (ctx, task) {
+    return renderStudioAudioEnvelope(ctx, task);
   },
   error: function (_ctx, error) {
     return { code: error.code, message: error.message };

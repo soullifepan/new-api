@@ -328,12 +328,475 @@ export const meta = {
     return { models: [model], schema: schemas[model], examples: examples[model] };
   }),
   routes: [
-    { method: "POST", path: "/am/video/v1/videos/generations", type: "submit", action: "video_generation", decode: "decodeVideoGeneration", render: "renderSubmitted" },
-    { method: "POST", path: "/am/video/v1/h3/context-ir", type: "submit", action: "context_ir", decode: "decodeH3ContextIR", render: "renderSubmitted" },
-    { method: "POST", path: "/am/video/v1/h3/regeneration", type: "submit", action: "regeneration", decode: "decodeH3Regeneration", render: "renderSubmitted" },
-    { method: "GET", path: "/am/video/v1/tasks/:task_id", type: "query", render: "renderTask" },
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: Array.from(MODELS.keys()), decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
     { method: "POST", path: "/am/video/v1/seedance/assets", type: "submit", action: "asset", decode: "decodeSeedanceAssets", render: "renderSubmitted" },
   ],
+};
+
+function intRange(min, max) {
+  const out = [];
+  for (let i = min; i <= max; i++) out.push(i);
+  return out;
+}
+
+const VIDEO_CATALOG_SPECS = {
+  "kling-v4-am": {
+    resolutions: ["720p", "1080p"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["adaptive", "16:9", "9:16", "1:1", "21:9", "auto"],
+    durations: [5, 3, 4, ...intRange(6, 30), -1], defaultDuration: 5,
+    maxImages: 10, maxVideos: 5, maxAudios: 3, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_keyframes", "image_to_video_frames_keyframes", "image_to_video_reference", "video_to_video"],
+    capabilityInputSlots: {
+      text_to_video: { images: { min: 0, max: 0 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: true } },
+      image_to_video_frames: { images: { min: 1, max: 2 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: false } },
+      image_to_video_keyframes: { images: { min: 2, max: 9 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: false } },
+      image_to_video_frames_keyframes: { images: { min: 3, max: 10 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: false } },
+      image_to_video_reference: { images: { min: 0, max: 10 }, videos: { min: 0, max: 5 }, audios: { min: 0, max: 3 }, text: { required: true } },
+      video_to_video: { images: { min: 0, max: 10 }, videos: { min: 1, max: 1 }, audios: { min: 0, max: 0 }, text: { required: true } },
+    },
+    extraParams: [
+      { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference", "edit", "extend"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
+      { key: "audio_setting", type: "enum", default: "", options: ["", "origin", "auto"], label: { "en-US": "Audio Setting", "zh-CN": "音频设置" } },
+    ],
+  },
+  "kling-v4-flash-am": {
+    resolutions: ["720p"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["adaptive", "16:9", "9:16", "1:1", "21:9", "auto"],
+    durations: [5, 3, 4, ...intRange(6, 20), -1], defaultDuration: 5,
+    maxImages: 10, maxVideos: 5, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video"],
+    capabilityInputSlots: {
+      text_to_video: { images: { min: 0, max: 0 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: true } },
+      image_to_video_frames: { images: { min: 1, max: 1 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: false } },
+      image_to_video_reference: { images: { min: 0, max: 10 }, videos: { min: 0, max: 5 }, audios: { min: 0, max: 0 }, text: { required: true } },
+      video_to_video: { images: { min: 0, max: 10 }, videos: { min: 1, max: 1 }, audios: { min: 0, max: 0 }, text: { required: true } },
+    },
+    extraParams: [
+      { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference", "edit", "extend"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
+      { key: "audio_setting", type: "enum", default: "", options: ["", "origin", "auto"], label: { "en-US": "Audio Setting", "zh-CN": "音频设置" } },
+    ],
+  },
+  "muse-video-ext-am": {
+    resolutions: ["720p"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"],
+    durations: [10], defaultDuration: 10,
+    maxImages: 9, maxVideos: 0, maxAudios: 0,
+    capabilities: ["text_to_video", "image_to_video_reference"],
+    capabilityInputSlots: {
+      text_to_video: { images: { min: 0, max: 0 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: true } },
+      image_to_video_reference: { images: { min: 1, max: 9 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: true } },
+    },
+    extraParams: [],
+  },
+  "seedance-2.0-am": {
+    resolutions: ["480p", "720p", "1080p", "4k"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 9, maxVideos: 3, maxAudios: 3, hasFrames: true, draftToggle: true,
+    capabilities: ["text_to_video", "image_to_video_reference", "image_to_video_frames", "video_to_video", "image_audio_to_video", "draft", "regeneration"],
+    extraParams: [
+      { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+      { key: "return_last_frame", type: "boolean", default: false, label: { "en-US": "Return Last Frame", "zh-CN": "返回尾帧" } },
+    ],
+  },
+  "seedance-2.0-fast-am": {
+    resolutions: ["480p", "720p"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 9, maxVideos: 3, maxAudios: 3, hasFrames: true, draftToggle: true,
+    capabilities: ["text_to_video", "image_to_video_reference", "image_to_video_frames", "video_to_video", "image_audio_to_video", "draft", "regeneration"],
+    extraParams: [
+      { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+      { key: "return_last_frame", type: "boolean", default: false, label: { "en-US": "Return Last Frame", "zh-CN": "返回尾帧" } },
+    ],
+  },
+  "seedance-2.0-mini-am": {
+    resolutions: ["480p", "720p"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 9, maxVideos: 3, maxAudios: 3, hasFrames: true, draftToggle: true,
+    capabilities: ["text_to_video", "image_to_video_reference", "image_to_video_frames", "video_to_video", "image_audio_to_video", "draft", "regeneration"],
+    extraParams: [
+      { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+      { key: "return_last_frame", type: "boolean", default: false, label: { "en-US": "Return Last Frame", "zh-CN": "返回尾帧" } },
+    ],
+  },
+  "seedance-2.5-am": {
+    resolutions: ["480p", "720p", "1080p"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"],
+    durations: [-1, ...intRange(4, 30)], defaultDuration: -1,
+    maxImages: 30, maxVideos: 10, maxAudios: 10, hasFrames: true, draftToggle: true,
+    capabilities: ["text_to_video", "image_to_video_reference", "image_to_video_frames", "video_to_video", "image_audio_to_video", "audio_to_video", "draft", "regeneration"],
+    extraParams: [
+      { key: "draft", type: "boolean", default: true, label: { "en-US": "Draft Mode (480p)", "zh-CN": "草稿模式 (480p)" } },
+      { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+      { key: "return_last_frame", type: "boolean", default: false, label: { "en-US": "Return Last Frame", "zh-CN": "返回尾帧" } },
+      { key: "output_format", type: "enum", default: "mp4", options: ["mp4", "mov"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference", "edit", "extend"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
+    ],
+  },
+  "gemini-omni-1.2-flash-am": {
+    resolutions: ["720p", "360p", "1080p", "4k"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16"],
+    durations: [10, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15], defaultDuration: 10,
+    maxImages: 10, maxVideos: 1, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video"],
+    extraParams: [
+      { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference", "edit", "extend"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
+      { key: "extend_from_task_id", type: "string", default: "", label: { "en-US": "Extend From Task ID", "zh-CN": "延续任务 ID" } },
+    ],
+  },
+  "gemini-omni-1.2-flash-ext-am": {
+    resolutions: ["720p", "360p", "1080p", "4k"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["auto", "16:9", "9:16"],
+    durations: [10, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15], defaultDuration: 10,
+    maxImages: 10, maxVideos: 1, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video"],
+    extraParams: [
+      { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference", "edit", "extend"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
+      { key: "extend_from_task_id", type: "string", default: "", label: { "en-US": "Extend From Task ID", "zh-CN": "延续任务 ID" } },
+      { key: "system_prompt", type: "string", default: "", label: { "en-US": "System Prompt", "zh-CN": "系统提示词" } },
+      { key: "negative_prompt", type: "string", default: "", label: { "en-US": "Negative Prompt", "zh-CN": "负向提示词" } },
+    ],
+  },
+  "gemini-omni-1.1-flash-ext-am": {
+    resolutions: ["720p", "1080p", "4k"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16"],
+    durations: [4, 6, 8, 10], defaultDuration: 4,
+    maxImages: 3, maxVideos: 1, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video"],
+    extraParams: [],
+  },
+  "gemini-omni-1.1-flash-am": {
+    resolutions: ["360p", "720p", "1080p", "4k"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16"],
+    durations: [4, 6, 8, 10], defaultDuration: 4,
+    maxImages: 9, maxVideos: 3, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video"],
+    extraParams: [
+      { key: "metadata_task", type: "string", default: "", label: { "en-US": "Metadata Task", "zh-CN": "元数据任务" } },
+      { key: "extend_from_task_id", type: "string", default: "", label: { "en-US": "Extend From Task ID", "zh-CN": "延续任务 ID" } },
+    ],
+  },
+  "grok-imagine-1.5-video-am": {
+    resolutions: ["480p", "720p"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["16:9", "9:16", "1:1", "3:2", "2:3"],
+    durations: intRange(6, 15), defaultDuration: 6,
+    maxImages: 7, maxVideos: 0, maxAudios: 0,
+    capabilities: ["text_to_video", "image_to_video"],
+    extraParams: [],
+  },
+  "kling-3.0-turbo-am": {
+    resolutions: ["720p", "1080p"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16", "1:1"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 1, maxVideos: 0, maxAudios: 0,
+    capabilities: ["text_to_video", "image_to_video"],
+    extraParams: [],
+  },
+  "minimax-h3-am": {
+    resolutions: ["2k", "768p"], defaultResolution: "768p",
+    ratioField: "aspect_ratio", ratios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 9, maxVideos: 3, maxAudios: 3, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video"],
+    extraParams: [
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+    ],
+  },
+  "minimax-h3-max-am": {
+    resolutions: ["768p", "480p", "1080p"], defaultResolution: "768p",
+    ratioField: "aspect_ratio", ratios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"],
+    durations: intRange(5, 15), defaultDuration: 5,
+    maxImages: 9, maxVideos: 3, maxAudios: 3, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video"],
+    extraParams: [
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+    ],
+  },
+  "minimax-hailuo-2.3-am": {
+    resolutions: ["768p", "1080p"], defaultResolution: "768p",
+    ratioField: "aspect_ratio", ratios: ["auto"],
+    durations: [6, 10], defaultDuration: 6,
+    maxImages: 1, maxVideos: 0, maxAudios: 0,
+    capabilities: ["text_to_video", "image_to_video"],
+    extraParams: [],
+  },
+  "minimax-hailuo-2.3-fast-am": {
+    resolutions: ["768p", "1080p"], defaultResolution: "768p",
+    ratioField: "aspect_ratio", ratios: ["auto"],
+    durations: [6, 10], defaultDuration: 6,
+    maxImages: 1, maxVideos: 0, maxAudios: 0,
+    capabilities: ["image_to_video"],
+    extraParams: [],
+  },
+  "pixverse-v6-am": {
+    resolutions: ["360p", "540p", "720p", "1080p"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["16:9", "9:16", "1:1"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 2, maxVideos: 0, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames"],
+    extraParams: [
+      { key: "audio", type: "boolean", default: false, label: { "en-US": "Audio", "zh-CN": "生成音频" } },
+      { key: "watermark", type: "boolean", default: false, label: { "en-US": "Watermark", "zh-CN": "添加水印" } },
+    ],
+  },
+  "viduq4-preview-am": {
+    resolutions: ["540p", "720p", "1080p", "2k", "4k"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["auto", "1:1", "9:16", "16:9", "3:4", "4:3"],
+    durations: intRange(3, 16), defaultDuration: 5,
+    maxImages: 15, maxVideos: 0, maxAudios: 3,
+    capabilities: ["image_to_video", "image_to_video_reference"],
+    extraParams: [
+      { key: "audio", type: "boolean", default: true, label: { "en-US": "Audio", "zh-CN": "生成音频" } },
+    ],
+  },
+  "viduq3-am": {
+    resolutions: ["540p", "720p", "1080p"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 2, maxVideos: 0, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames"],
+    extraParams: [
+      { key: "audio", type: "boolean", default: false, label: { "en-US": "Audio", "zh-CN": "生成音频" } },
+    ],
+  },
+  "viduq3-pro-am": {
+    resolutions: ["540p", "720p", "1080p"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 2, maxVideos: 0, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames"],
+    extraParams: [
+      { key: "audio", type: "boolean", default: false, label: { "en-US": "Audio", "zh-CN": "生成音频" } },
+    ],
+  },
+  "viduq3-turbo-am": {
+    resolutions: ["540p", "720p", "1080p"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 2, maxVideos: 0, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames"],
+    extraParams: [
+      { key: "audio", type: "boolean", default: false, label: { "en-US": "Audio", "zh-CN": "生成音频" } },
+    ],
+  },
+  "wan2.7-am": {
+    resolutions: ["720p", "1080p"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["16:9", "9:16", "1:1"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 2, maxVideos: 1, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "video_to_video"],
+    extraParams: [],
+  },
+  "wan3.0-video-am": {
+    resolutions: ["1080p", "720p", "480p"], defaultResolution: "1080p",
+    ratioField: "size", ratios: ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"],
+    durations: [5, -1, 2, 3, 4, ...intRange(6, 30)], defaultDuration: 5,
+    maxImages: 10, maxVideos: 5, maxAudios: 5, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video", "audio_to_video"],
+    extraParams: [
+      { key: "audio", type: "boolean", default: true, label: { "en-US": "Audio", "zh-CN": "生成音频" } },
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+      { key: "watermark", type: "boolean", default: false, label: { "en-US": "Watermark", "zh-CN": "添加水印" } },
+      { key: "seed", type: "number", default: 0, step: 1, label: { "en-US": "Seed", "zh-CN": "随机种子" } },
+      { key: "file_url", type: "string", default: "", label: { "en-US": "File URL", "zh-CN": "参考文件 URL" } },
+      { key: "link_url", type: "string", default: "", label: { "en-US": "Link URL", "zh-CN": "参考链接 URL" } },
+    ],
+  },
+  "wan3.0-video-prime-am": {
+    resolutions: ["1080p", "720p", "480p"], defaultResolution: "1080p",
+    ratioField: "size", ratios: ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"],
+    durations: [5, -1, 2, 3, 4, ...intRange(6, 30)], defaultDuration: 5,
+    maxImages: 10, maxVideos: 5, maxAudios: 5, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video", "audio_to_video"],
+    extraParams: [
+      { key: "audio", type: "boolean", default: true, label: { "en-US": "Audio", "zh-CN": "生成音频" } },
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+      { key: "watermark", type: "boolean", default: false, label: { "en-US": "Watermark", "zh-CN": "添加水印" } },
+      { key: "seed", type: "number", default: 0, step: 1, label: { "en-US": "Seed", "zh-CN": "随机种子" } },
+      { key: "file_url", type: "string", default: "", label: { "en-US": "File URL", "zh-CN": "参考文件 URL" } },
+      { key: "link_url", type: "string", default: "", label: { "en-US": "Link URL", "zh-CN": "参考链接 URL" } },
+    ],
+  },
+  "happyhorse-1.0-am": {
+    resolutions: ["720p", "1080p"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["16:9", "9:16", "1:1"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 9, maxVideos: 0, maxAudios: 0,
+    capabilities: ["text_to_video", "image_to_video", "image_to_video_reference"],
+    extraParams: [],
+  },
+  "skyreels-v4-fast-am": {
+    resolutions: ["480p", "720p", "1080p"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16", "1:1"],
+    durations: intRange(4, 15), defaultDuration: 5,
+    maxImages: 1, maxVideos: 0, maxAudios: 0,
+    capabilities: ["text_to_video", "image_to_video"],
+    extraParams: [],
+  },
+  "veo3.1-fast-am": {
+    resolutions: ["720p", "1080p", "4k"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16"],
+    durations: [8], defaultDuration: 8,
+    maxImages: 3, maxVideos: 0, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frame", "image_to_video_reference"],
+    extraParams: [],
+  },
+  "veo3.1-quality-am": {
+    resolutions: ["720p", "1080p", "4k"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16"],
+    durations: [8], defaultDuration: 8,
+    maxImages: 2, maxVideos: 0, maxAudios: 0, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frame"],
+    extraParams: [],
+  },
+  "veo3.1-lite-am": {
+    resolutions: ["720p", "1080p", "4k"], defaultResolution: "720p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16"],
+    durations: [8], defaultDuration: 8,
+    maxImages: 0, maxVideos: 0, maxAudios: 0,
+    capabilities: ["text_to_video"],
+    extraParams: [],
+  },
+};
+
+function studioVideoCatalogModel(id) {
+  let brandId = "apimart";
+  let brandName = "AM Video";
+  let isNew = false;
+  let extraEndpoints = {};
+  let rules = [];
+
+  if (id.startsWith("seedance-")) {
+    brandId = "bytedance";
+    brandName = "ByteDance";
+    isNew = id === "seedance-2.5-am";
+    extraEndpoints = { seedance_assets: "/am/video/v1/seedance/assets" };
+    rules = [
+      { when: { draft: true }, lock_params: { resolution: "480p" } },
+      { when: { capability: "regeneration" }, override_prompt_required: false },
+    ];
+  } else if (id.startsWith("minimax-h3")) {
+    brandId = "minimax";
+    brandName = "MiniMax";
+    isNew = true;
+    if (id === H3_REGENERATION_MODEL) {
+      rules = [{ when: { capability: "regeneration" }, override_prompt_required: false }];
+    }
+  } else if (id.startsWith("minimax-hailuo")) {
+    brandId = "minimax";
+    brandName = "MiniMax";
+  } else if (id.startsWith("kling-")) {
+    brandId = "kuaishou";
+    brandName = "Kling";
+    isNew = id.startsWith("kling-v4");
+  } else if (id.startsWith("veo") || id.startsWith("gemini-omni")) {
+    brandId = "google";
+    brandName = "Google";
+    isNew = id.includes("1.2");
+  } else if (id.startsWith("vidu")) {
+    brandId = "vidu";
+    brandName = "Vidu";
+    isNew = id.includes("q4");
+  } else if (id.startsWith("wan")) {
+    brandId = "alibaba";
+    brandName = "Alibaba";
+    isNew = id.startsWith("wan3.0");
+  } else if (id.startsWith("grok-")) {
+    brandId = "xai";
+    brandName = "xAI";
+  } else if (id.startsWith("pixverse-")) {
+    brandId = "pixverse";
+    brandName = "PixVerse";
+  } else if (id.startsWith("skyreels-")) {
+    brandId = "skyreels";
+    brandName = "SkyReels";
+  } else if (id.startsWith("muse-")) {
+    brandId = "muse";
+    brandName = "Muse";
+    isNew = true;
+  }
+
+  const spec = VIDEO_CATALOG_SPECS[id] || {
+    resolutions: ["720p", "1080p"],
+    defaultResolution: "720p",
+    ratioField: "aspect_ratio",
+    ratios: ["16:9", "9:16", "1:1"],
+    durations: [5, 10],
+    defaultDuration: 5,
+    maxImages: 9,
+    maxVideos: 0,
+    maxAudios: 0,
+    capabilities: id === H3_CONTEXT_MODEL ? ["context_ir"] : id === H3_REGENERATION_MODEL ? ["regeneration"] : ["text_to_video", "image_to_video"],
+    extraParams: [],
+  };
+  const draftToggle = Boolean(spec.draftToggle);
+  const inputSlots = [];
+  if (spec.maxImages > 0) {
+    inputSlots.push({ key: "images", type: "image", required: false, min_count: 0, max_count: spec.maxImages, accept: ["image/*"] });
+  }
+  if (spec.hasFrames) {
+    inputSlots.push(
+      { key: "first_frame", type: "image", required: false, min_count: 0, max_count: 1, accept: ["image/*"] },
+      { key: "last_frame", type: "image", required: false, min_count: 0, max_count: 1, accept: ["image/*"] },
+    );
+  }
+  if (spec.maxVideos > 0) {
+    inputSlots.push({ key: "videos", type: "video", required: false, min_count: 0, max_count: spec.maxVideos, accept: ["video/*"] });
+  }
+  if (spec.maxAudios > 0) {
+    inputSlots.push({ key: "audios", type: "audio", required: false, min_count: 0, max_count: spec.maxAudios, accept: ["audio/*"] });
+  }
+  const params = [
+    { key: spec.ratioField, type: "enum", default: spec.ratios[0], options: spec.ratios, label: { "en-US": "Aspect Ratio", "zh-CN": "画幅比例" } },
+    { key: "resolution", type: "enum", default: spec.defaultResolution, options: spec.resolutions, label: { "en-US": "Resolution", "zh-CN": "分辨率" } },
+    { key: "duration", type: "enum", default: spec.defaultDuration, options: spec.durations, label: { "en-US": "Duration (seconds)", "zh-CN": "时长（秒）" } },
+    ...spec.extraParams,
+  ];
+  const canvasSlots = {
+    aspect_ratio: { options: spec.ratios, default: spec.ratios[0] },
+    duration: { options: spec.durations, default: spec.defaultDuration },
+    draft_toggle: draftToggle,
+    input_slots: inputSlots,
+  };
+  if (spec.capabilityInputSlots) {
+    canvasSlots.capability_input_slots = spec.capabilityInputSlots;
+  }
+  return {
+    id: id,
+    display_name: { "en-US": id, "zh-CN": id },
+    brand_id: brandId,
+    brand_name: brandName,
+    kind: "video",
+    protocol: "studio_task_v1",
+    endpoint: "/studio/v1/tasks",
+    extra_endpoints: extraEndpoints,
+    is_new: isNew,
+    capabilities: spec.capabilities,
+    canvas_slots: canvasSlots,
+    resolution_matrix: {
+      strategy: "split",
+      axes: {
+        quality_axis: { api_field: "resolution", default: spec.defaultResolution, options: spec.resolutions },
+        ratio_axis: { api_field: spec.ratioField, default: spec.ratios[0], options: spec.ratios },
+        aspect_ratio_axis: { api_field: spec.ratioField, default: spec.ratios[0], options: spec.ratios },
+        quantity_axis: { api_field: "duration", unit: "秒", default: spec.defaultDuration, options: spec.durations },
+        duration_axis: { api_field: "duration", unit: "秒", default: spec.defaultDuration, options: spec.durations },
+      },
+    },
+    parameters: params,
+    rules: rules,
+  };
+}
+
+export const studioCatalog = {
+  models: meta.models.map(studioVideoCatalogModel),
 };
 
 function text(value) {
@@ -1469,7 +1932,89 @@ export function buildContentRequest(ctx) {
   throw new Error("artifact_not_found");
 }
 
+function studioVideoArtifacts(ctx, task) {
+  const ctxArtifacts = ctx && ctx.artifacts && typeof ctx.artifacts === "object" && !Array.isArray(ctx.artifacts) ? ctx.artifacts : null;
+  if (ctxArtifacts && Object.keys(ctxArtifacts).length > 0) {
+    const mapped = [];
+    for (const item of Object.values(ctxArtifacts)) {
+      if (item && text(item.url)) {
+        mapped.push({
+          key: text(item.key) || "video-" + mapped.length,
+          type: text(item.type) || "video",
+          url: text(item.url),
+          mime_type: text(item.mimeType) || text(item.mime_type) || "video/mp4",
+        });
+      }
+    }
+    if (mapped.length > 0) return mapped;
+  }
+  const data = taskData(task);
+  const videos = data && data.result && Array.isArray(data.result.videos) ? data.result.videos : [];
+  const artifacts = [];
+  for (const vid of videos) {
+    const urls = vid && Array.isArray(vid.url) ? vid.url : (vid && typeof vid.url === "string" ? [vid.url] : []);
+    for (const url of urls) {
+      if (!text(url)) continue;
+      artifacts.push({ key: "video-" + artifacts.length, type: "video", url: text(url), mime_type: "video/mp4" });
+    }
+  }
+  return artifacts;
+}
+
 export const native = {
+  decodeStudioSubmit: function (ctx) {
+    if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
+    const envelope = object(ctx.body.value, "request body must be an object");
+    const model = text(envelope.model);
+    const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
+    const inputs = envelope.inputs && typeof envelope.inputs === "object" && !Array.isArray(envelope.inputs) ? envelope.inputs : {};
+    const flat = Object.assign({}, params, { model: model });
+    if (text(envelope.prompt) && !flat.prompt) flat.prompt = envelope.prompt;
+    const rawImages = Array.isArray(inputs.images) ? inputs.images : Array.isArray(inputs.image) ? inputs.image : [];
+    if (rawImages.length > 0 && !flat.image_urls) {
+      flat.image_urls = rawImages.map(function (item) { return typeof item === "string" ? item : item && item.url; }).filter(Boolean);
+    }
+    const originID = text(envelope.origin_task_id);
+    if (model === H3_CONTEXT_MODEL) {
+      return native.decodeH3ContextIR({ body: { kind: "json", value: flat } });
+    }
+    if (model === H3_REGENERATION_MODEL) {
+      if (originID && !flat.source_task_id) flat.source_task_id = originID;
+      return native.decodeH3Regeneration({ body: { kind: "json", value: flat } });
+    }
+    if (originID) {
+      if (model.startsWith("seedance-") && !flat.draft_task_id) flat.draft_task_id = originID;
+      else if ((model === "gemini-omni-1.1-flash-am" || (MODELS.has(model) && MODELS.get(model).geminiOmni12)) && !flat.extend_from_task_id) {
+        flat.extend_from_task_id = originID;
+      }
+    }
+    if (flat.draft_mode === true) {
+      flat.draft = true;
+      delete flat.draft_mode;
+    }
+    return native.decodeVideoGeneration({ body: { kind: "json", value: flat } });
+  },
+  renderStudioSubmitted: function (_ctx, task) {
+    return {
+      task_id: (task && task.task_id) || "",
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
+  },
+  renderStudioTask: function (ctx, task) {
+    const status = String((task && task.status) || "").toUpperCase();
+    const data = taskData(task);
+    const reason = failure(data, task && task.fail_reason);
+    return {
+      task_id: (task && task.task_id) || "",
+      status: status,
+      progress: (task && task.progress) || "",
+      artifacts: status === "SUCCESS" ? studioVideoArtifacts(ctx, task) : [],
+      error: status === "FAILURE" || reason ? { code: "task_failed", message: publicMessage(reason) || "AM video task failed" } : null,
+    };
+  },
   decodeSeedanceAssets: function (ctx) {
     if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
     const body = normalizeAssets(ctx.body.value);

@@ -1,7 +1,7 @@
 {
   "cases": [
     {
-      "name": "decodes a v1 dubbing request",
+      "name": "decodes a v1 dubbing studio envelope",
       "hook": "native",
       "member": "decodeSubmit",
       "args": [
@@ -10,11 +10,22 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "https://media.example/clip.mp4",
-              "target_language": "zh",
-              "source_language": "ja",
-              "dubbing_model": "dubbing_v2",
-              "duration_seconds": 20
+              "capability": "dubbing",
+              "prompt": "",
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/clip.mp4",
+                    "duration_seconds": 20
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "zh",
+                "source_language": "ja",
+                "dubbing_model": "dubbing_v2"
+              },
+              "origin_task_id": "task_origin_1"
             }
           }
         }
@@ -23,6 +34,9 @@
         "kind": "submit",
         "model": "elevenlabs/dubbing",
         "action": "dubbing",
+        "originTaskIds": [
+          "task_origin_1"
+        ],
         "requestBody": {
           "mediaUrl": "https://media.example/clip.mp4",
           "target_language": "zh",
@@ -42,10 +56,18 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "https://media.example/clip.mp4",
-              "target_language": "es-MX",
-              "source_language": "auto",
-              "duration_seconds": 5
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/clip.mp4",
+                    "duration_seconds": 5
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "es-MX",
+                "source_language": "auto"
+              }
             }
           }
         }
@@ -72,9 +94,17 @@
             "kind": "json",
             "value": {
               "model": "other",
-              "mediaUrl": "https://media.example/a.mp4",
-              "target_language": "zh",
-              "duration_seconds": 1
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/a.mp4",
+                    "duration_seconds": 1
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "zh"
+              }
             }
           }
         }
@@ -82,7 +112,7 @@
       "expectedError": "unsupported ElevenLabs tool model"
     },
     {
-      "name": "rejects an unknown field",
+      "name": "rejects an unknown top-level field",
       "hook": "native",
       "member": "decodeSubmit",
       "args": [
@@ -91,9 +121,17 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "https://media.example/a.mp4",
-              "target_language": "zh",
-              "duration_seconds": 1,
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/a.mp4",
+                    "duration_seconds": 1
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "zh"
+              },
               "keyterms": [
                 "x"
               ]
@@ -113,9 +151,17 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "http://media.example/a.mp4",
-              "target_language": "zh",
-              "duration_seconds": 1
+              "inputs": {
+                "media": [
+                  {
+                    "url": "http://media.example/a.mp4",
+                    "duration_seconds": 1
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "zh"
+              }
             }
           }
         }
@@ -132,8 +178,15 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "https://media.example/a.mp4",
-              "duration_seconds": 1
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/a.mp4",
+                    "duration_seconds": 1
+                  }
+                ]
+              },
+              "params": {}
             }
           }
         }
@@ -150,10 +203,18 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "https://media.example/a.mp4",
-              "target_language": "zh",
-              "source_language": "中文",
-              "duration_seconds": 1
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/a.mp4",
+                    "duration_seconds": 1
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "zh",
+                "source_language": "中文"
+              }
             }
           }
         }
@@ -170,10 +231,18 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "https://media.example/a.mp4",
-              "target_language": "zh",
-              "dubbing_model": "dubbing_v3",
-              "duration_seconds": 1
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/a.mp4",
+                    "duration_seconds": 1
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "zh",
+                "dubbing_model": "dubbing_v3"
+              }
             }
           }
         }
@@ -190,9 +259,17 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "https://media.example/a.mp4",
-              "target_language": "zh",
-              "duration_seconds": 3601
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/a.mp4",
+                    "duration_seconds": 3601
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "zh"
+              }
             }
           }
         }
@@ -209,8 +286,16 @@
             "kind": "json",
             "value": {
               "model": "elevenlabs/dubbing",
-              "mediaUrl": "https://media.example/a.mp4",
-              "target_language": "zh"
+              "inputs": {
+                "media": [
+                  {
+                    "url": "https://media.example/a.mp4"
+                  }
+                ]
+              },
+              "params": {
+                "target_language": "zh"
+              }
             }
           }
         }
@@ -893,7 +978,7 @@
       "expectedError": "artifact_not_found"
     },
     {
-      "name": "renders the submission",
+      "name": "renders the submission in unified envelope",
       "hook": "native",
       "member": "renderSubmitted",
       "args": [
@@ -905,11 +990,14 @@
       ],
       "expected": {
         "task_id": "task_pub",
-        "status": "SUBMITTED"
+        "status": "SUBMITTED",
+        "progress": "",
+        "artifacts": [],
+        "error": null
       }
     },
     {
-      "name": "renders results in rh-tools shape",
+      "name": "renders completed results in unified envelope",
       "hook": "native",
       "member": "renderTask",
       "args": [
@@ -935,28 +1023,25 @@
         "task_id": "task_pub",
         "status": "SUCCESS",
         "progress": "100%",
-        "fail_reason": "",
-        "data": {
-          "target_language": "zh",
-          "upstream_status": "completed",
-          "results": [
-            {
-              "url": "https://storage.example/dub/a.flac?sig=1",
-              "outputType": "flac"
-            },
-            {
-              "url": "https://storage.example/dub/s.vtt?sig=1",
-              "outputType": "vtt"
-            }
-          ]
-        },
-        "artifact_metadata": {
-          "source": "ElevenLabs signed result URL"
-        }
+        "artifacts": [
+          {
+            "key": "output-0",
+            "type": "audio",
+            "url": "https://storage.example/dub/a.flac?sig=1",
+            "mime_type": "audio/flac"
+          },
+          {
+            "key": "output-1",
+            "type": "file",
+            "url": "https://storage.example/dub/s.vtt?sig=1",
+            "mime_type": "text/vtt"
+          }
+        ],
+        "error": null
       }
     },
     {
-      "name": "renders a running project without results",
+      "name": "renders a running project without artifacts",
       "hook": "native",
       "member": "renderTask",
       "args": [
@@ -979,11 +1064,32 @@
         "task_id": "task_pub",
         "status": "IN_PROGRESS",
         "progress": "",
-        "fail_reason": "",
-        "data": {
-          "target_language": "",
-          "upstream_status": "ready",
-          "results": []
+        "artifacts": [],
+        "error": null
+      }
+    },
+    {
+      "name": "renders a failed task with structured error",
+      "hook": "native",
+      "member": "renderTask",
+      "args": [
+        {},
+        {
+          "task_id": "task_fail",
+          "status": "FAILURE",
+          "progress": "100%",
+          "fail_reason": "unsupported audio codec",
+          "data": {}
+        }
+      ],
+      "expected": {
+        "task_id": "task_fail",
+        "status": "FAILURE",
+        "progress": "100%",
+        "artifacts": [],
+        "error": {
+          "code": "task_failed",
+          "message": "unsupported audio codec"
         }
       }
     }

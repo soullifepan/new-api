@@ -38,10 +38,10 @@ func TestSeedanceLocalVideoContract(t *testing.T) {
 			require.ErrorContains(t, err, "missing generated video URL")
 
 			for _, route := range []struct{ method, suffix, member string }{
-				{"POST", "", "taskCreated"},
-				{"GET", "/:task_id", "taskStatus"},
+				{"POST", "", "renderStudioSubmitted"},
+				{"GET", "/:task_id", "renderStudioTask"},
 			} {
-				binding, found := registry.Generation().LookupDeclaredRoute(route.method, "/"+key+"/api/v3/contents/generations/tasks"+route.suffix)
+				binding, found := registry.Generation().LookupDeclaredRoute(route.method, "/studio/v1/tasks"+route.suffix)
 				require.True(t, found)
 				assert.Same(t, plugin, binding.Plugin)
 				assert.Equal(t, route.member, binding.Route.Render)

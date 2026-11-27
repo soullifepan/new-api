@@ -96,8 +96,169 @@ export const meta = {
     },
   ],
   routes: [
-    { method: "POST", path: "/rh-tools/v1/tasks", type: "submit", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "GET", path: "/rh-tools/v1/tasks/:task_id", type: "query", render: "renderTask" },
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: Object.keys(TOOLS), decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
+  ],
+};
+
+export const studioCatalog = {
+  models: [
+    {
+      id: "volc-subtitle-erase/video",
+      display_name: { "en-US": "Video Subtitle Erase", "zh-CN": "视频字幕擦除" },
+      brand_id: "runninghub",
+      brand_name: "RunningHub",
+      kind: "tool",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["subtitle_erase"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "video",
+            field_key: "videoUrl",
+            type: "video",
+            required: true,
+            min_count: 1,
+            max_count: 1,
+            max_size_mb: 500,
+            max_size_bytes: 500 * 1024 * 1024,
+            formats: ["MP4", "MOV", "M4V", "WEBM"],
+            accept: ["video/*"],
+          },
+        ],
+      },
+      parameters: [],
+    },
+    {
+      id: "volc-subtitle-erase-pro/video",
+      display_name: { "en-US": "Video Subtitle Erase Pro", "zh-CN": "视频字幕擦除 Pro" },
+      brand_id: "runninghub",
+      brand_name: "RunningHub",
+      kind: "tool",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["subtitle_erase"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "video",
+            field_key: "videoUrl",
+            type: "video",
+            required: true,
+            min_count: 1,
+            max_count: 1,
+            max_size_mb: 500,
+            max_size_bytes: 500 * 1024 * 1024,
+            formats: ["MP4", "MOV", "M4V", "WEBM"],
+            accept: ["video/*"],
+          },
+        ],
+      },
+      parameters: [
+        { key: "eraseType", type: "enum", required: false, default: "subtitle", options: ["subtitle", "text"], label: { "en-US": "Erase Type", "zh-CN": "擦除类型" } },
+        { key: "encodeMode", type: "enum", required: false, default: "quality", options: ["size", "quality"], label: { "en-US": "Encode Mode", "zh-CN": "编码模式" } },
+      ],
+    },
+    {
+      id: "mureka-ai/stem-song",
+      display_name: { "en-US": "Mureka Stem Separation", "zh-CN": "Mureka 音频分轨" },
+      brand_id: "mureka",
+      brand_name: "Mureka",
+      kind: "tool",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["stem_separation"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "audio",
+            field_key: "url",
+            type: "audio",
+            required: true,
+            min_count: 1,
+            max_count: 1,
+            max_size_mb: 10,
+            max_size_bytes: 10 * 1024 * 1024,
+            formats: ["MP3", "M4A", "MP4", "MOV", "M4V", "WEBM"],
+            accept: ["audio/*", "video/*"],
+          },
+        ],
+      },
+      parameters: [
+        {
+          key: "rh_model",
+          type: "enum",
+          required: true,
+          default: "audio-separation-1",
+          options: ["audio-separation-1", "audio-separation-2"],
+          label: { "en-US": "Separation Model", "zh-CN": "分轨模型" },
+        },
+      ],
+    },
+    {
+      id: "rhart-video/video-upscaler",
+      display_name: { "en-US": "Video Upscaler", "zh-CN": "视频超分" },
+      brand_id: "runninghub",
+      brand_name: "RunningHub",
+      kind: "tool",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["video_upscale"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "video",
+            field_key: "videoUrl",
+            type: "video",
+            required: true,
+            min_count: 1,
+            max_count: 1,
+            max_size_mb: 500,
+            max_size_bytes: 500 * 1024 * 1024,
+            formats: ["MP4"],
+            accept: ["video/mp4"],
+          },
+        ],
+      },
+      parameters: [
+        {
+          key: "targetResolution",
+          type: "enum",
+          required: true,
+          default: "1080p",
+          options: ["720p", "1080p", "2k", "4k"],
+          label: { "en-US": "Target Resolution", "zh-CN": "目标分辨率" },
+        },
+      ],
+    },
+    {
+      id: "rhart-video/video-fps-increaser",
+      display_name: { "en-US": "Video FPS Increaser", "zh-CN": "视频补帧" },
+      brand_id: "runninghub",
+      brand_name: "RunningHub",
+      kind: "tool",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: ["frame_interpolation"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "video",
+            field_key: "videoUrl",
+            type: "video",
+            required: true,
+            min_count: 1,
+            max_count: 1,
+            max_size_mb: 500,
+            max_size_bytes: 500 * 1024 * 1024,
+            formats: ["MP4"],
+            accept: ["video/mp4"],
+          },
+        ],
+      },
+      parameters: [],
+    },
   ],
 };
 
@@ -374,6 +535,43 @@ export function buildContentRequest(ctx) {
   return { url: entry.url, method: method, credentialless: true };
 }
 
+function studioToolArtifacts(ctx, data) {
+  const ctxArtifacts = ctx && ctx.artifacts && typeof ctx.artifacts === "object" && !Array.isArray(ctx.artifacts) ? ctx.artifacts : null;
+  if (ctxArtifacts) {
+    const mapped = [];
+    for (const item of Object.values(ctxArtifacts)) {
+      if (!item || typeof item !== "object" || !trimmed(item.url)) continue;
+      mapped.push({
+        key: trimmed(item.key) || "output-" + mapped.length,
+        type: trimmed(item.type) || "file",
+        url: trimmed(item.url),
+        mime_type: trimmed(item.mimeType) || trimmed(item.mime_type) || "application/octet-stream",
+      });
+    }
+    if (mapped.length > 0) return mapped;
+  }
+  return outputEntries(data).map(function (entry, index) {
+    let type = "file";
+    let mime = "application/octet-stream";
+    if (entry.outputType === "mp4") { type = "video"; mime = "video/mp4"; }
+    else if (entry.outputType === "mp3") { type = "audio"; mime = "audio/mpeg"; }
+    else if (entry.outputType === "zip") { mime = "application/zip"; }
+    return { key: "output-" + index, type: type, url: entry.url, mime_type: mime };
+  });
+}
+
+function renderStudioToolEnvelope(ctx, task) {
+  const status = String((task && task.status) || "").toUpperCase();
+  const reason = trimmed(task && task.fail_reason);
+  return {
+    task_id: (task && task.task_id) || "",
+    status: status,
+    progress: (task && task.progress) || "",
+    artifacts: status === "SUCCESS" ? studioToolArtifacts(ctx, task && task.data) : [],
+    error: status === "FAILURE" || reason ? { code: "task_failed", message: reason || "RunningHub task failed" } : null,
+  };
+}
+
 export const native = {
   decodeSubmit: function (ctx) {
     if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
@@ -382,11 +580,62 @@ export const native = {
     if (!TOOLS[model]) throw new Error("unsupported RunningHub tool model");
     return { kind: "submit", model: model, action: "rh_tool", requestBody: requestForModel(model, body) };
   },
+  decodeStudioSubmit: function (ctx) {
+    if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
+    const envelope = object(ctx.body.value, "request body must be an object");
+    const model = trimmed(envelope.model);
+    if (!TOOLS[model]) throw new Error("unsupported RunningHub tool model");
+    const inputs = envelope.inputs && typeof envelope.inputs === "object" && !Array.isArray(envelope.inputs) ? envelope.inputs : {};
+    const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
+    const flat = Object.assign({ model: model }, params);
+    const mediaList =
+      model === "mureka-ai/stem-song"
+        ? (Array.isArray(inputs.audios)
+            ? inputs.audios
+            : Array.isArray(inputs.audio)
+              ? inputs.audio
+              : Array.isArray(inputs.media)
+                ? inputs.media
+                : [])
+        : (Array.isArray(inputs.videos)
+            ? inputs.videos
+            : Array.isArray(inputs.video)
+              ? inputs.video
+              : Array.isArray(inputs.images)
+                ? inputs.images
+                : Array.isArray(inputs.image)
+                  ? inputs.image
+                  : Array.isArray(inputs.media)
+                    ? inputs.media
+                    : []);
+    const first = mediaList.length > 0 ? mediaList[0] : null;
+    const mediaURL = typeof first === "string" ? first : first && typeof first === "object" ? first.url : undefined;
+    const mediaDuration = first && typeof first === "object" ? first.duration_seconds : undefined;
+    if (model === "mureka-ai/stem-song") {
+      if (mediaURL !== undefined && !hasOwn(flat, "url")) flat.url = mediaURL;
+    } else {
+      if (mediaURL !== undefined && !hasOwn(flat, "videoUrl")) flat.videoUrl = mediaURL;
+      if (mediaDuration !== undefined && !hasOwn(flat, "duration_seconds")) flat.duration_seconds = mediaDuration;
+    }
+    return { kind: "submit", model: model, action: "rh_tool", requestBody: requestForModel(model, flat) };
+  },
   renderSubmitted: function (_ctx, task) {
     return { task_id: task.task_id || "", status: task.status || "SUBMITTED" };
   },
+  renderStudioSubmitted: function (_ctx, task) {
+    return {
+      task_id: (task && task.task_id) || "",
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
+  },
   renderTask: function (_ctx, task) {
     return nativeTask(task);
+  },
+  renderStudioTask: function (ctx, task) {
+    return renderStudioToolEnvelope(ctx, task);
   },
   error: function (_ctx, error) {
     return { code: error.code, message: error.message };

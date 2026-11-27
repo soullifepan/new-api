@@ -57,6 +57,7 @@ func SetApiRouter(router *gin.Engine) {
 			studioRoute.POST("/wallet/transfers", middleware.UserAuth(), middleware.DisableCache(), middleware.UserCriticalRateLimit("wallet-transfer"), controller.TransferWalletBalance)
 			studioRoute.POST("/admin/wallet/transfers", middleware.AdminAuth(), middleware.DisableCache(), middleware.UserCriticalRateLimit("admin-wallet-transfer"), controller.AdminTransferWalletBalance)
 			studioRoute.GET("/models", controller.GetStudioModels)
+			studioRoute.GET("/catalog", controller.StudioCatalogAuth(), controller.GetStudioCatalog)
 			studioRoute.POST("/admin/assets", middleware.AdminAuth(), controller.UploadStudioAsset)
 			studioRoute.GET("/admin/models", middleware.AdminAuth(), controller.GetStudioAdminModels)
 			studioRoute.POST("/admin/models", middleware.AdminAuth(), controller.CreateStudioModel)

@@ -321,9 +321,252 @@ export const meta = {
     "z-image-turbo-am",
   ],
   routes: [
-    { method: "POST", path: "/am/image/v1/images/generations", type: "submit", decode: "decodeImageGeneration", render: "renderSubmitted" },
-    { method: "GET", path: "/am/image/v1/tasks/:task_id", type: "query", render: "renderTask" },
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: [
+      "gpt-image-2.5-ext-am", "gpt-image-2.5-flare-am", "gpt-image-2.5-sunburst-am",
+      "gpt-image-2.6-flare-am", "gpt-image-2.6-sunburst-am", "gpt-image-2.6-ext-am",
+      "nano-banana-am", "nano-banana-2-am", "nano-banana-pro-am", "nano-banana-2-lite-am",
+      "nano-banana-2-1-am", "nano-banana-2-1-ext-am", "nano-banana-ext-am", "nano-banana-2-ext-am",
+      "nano-banana-pro-ext-am", "nano-banana-2-lite-ext-am", "gpt-image-2-am", "gpt-image-2-official-am",
+      "seedream-5-0-lite-am", "seedream-5-0-pro-am", "z-image-turbo-am",
+    ], decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
   ],
+};
+
+const GPT_BASE_RATIOS = ["1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "3:1", "1:3", "21:9", "9:21"];
+const GPT_25_EXT_RATIOS = ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9"];
+const GPT_26_EXT_RATIOS = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "21:9"];
+const NB_RATIOS_11 = ["auto", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
+const NB_RATIOS_15 = [...NB_RATIOS_11, "1:4", "4:1", "1:8", "8:1"];
+const SEEDREAM_RATIOS = ["auto", "1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "2:1", "1:2", "21:9"];
+const ZIMAGE_RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"];
+
+function intRange(min, max) {
+  const out = [];
+  for (let i = min; i <= max; i++) out.push(i);
+  return out;
+}
+
+const IMAGE_CATALOG_SPECS = {
+  "gpt-image-2-am": {
+    resolutions: ["1k", "2k", "4k"], ratios: GPT_BASE_RATIOS, quantities: [1], maxImages: 15,
+    extraParams: [],
+  },
+  "gpt-image-2-official-am": {
+    resolutions: ["1k", "2k", "4k"], ratios: GPT_BASE_RATIOS, quantities: [1, 2, 3, 4], maxImages: 16,
+    extraParams: [
+      { key: "quality", type: "enum", default: "auto", options: ["auto", "low", "medium", "high"], label: { "en-US": "Quality", "zh-CN": "图片质量" } },
+      { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg", "webp"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "output_compression", type: "number", default: 100, min: 0, max: 100, step: 1, label: { "en-US": "Output Compression", "zh-CN": "输出压缩" } },
+      { key: "mask_url", type: "string", default: "", label: { "en-US": "Mask URL", "zh-CN": "遮罩 URL" } },
+    ],
+  },
+  "gpt-image-2.5-flare-am": {
+    resolutions: ["1K", "2K", "4K"], ratios: ["auto", ...GPT_BASE_RATIOS], quantities: [1, 2, 3, 4], maxImages: 16,
+    extraParams: [
+      { key: "quality", type: "enum", default: "auto", options: ["auto", "low", "medium", "high", "xhigh", "max"], label: { "en-US": "Quality", "zh-CN": "图片质量" } },
+      { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg", "webp"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "output_compression", type: "number", default: 100, min: 0, max: 100, step: 1, label: { "en-US": "Output Compression", "zh-CN": "输出压缩" } },
+      { key: "moderation", type: "enum", default: "low", options: ["low", "auto"], label: { "en-US": "Moderation", "zh-CN": "审核策略" } },
+      { key: "custom_size", type: "string", default: "", label: { "en-US": "Custom Size", "zh-CN": "自定义尺寸" } },
+    ],
+  },
+  "gpt-image-2.5-sunburst-am": {
+    resolutions: ["1K", "2K", "4K"], ratios: ["auto", ...GPT_BASE_RATIOS], quantities: [1, 2, 3, 4], maxImages: 16,
+    extraParams: [
+      { key: "quality", type: "enum", default: "auto", options: ["auto", "low", "medium", "high", "xhigh", "max"], label: { "en-US": "Quality", "zh-CN": "图片质量" } },
+      { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg", "webp"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "output_compression", type: "number", default: 100, min: 0, max: 100, step: 1, label: { "en-US": "Output Compression", "zh-CN": "输出压缩" } },
+      { key: "moderation", type: "enum", default: "low", options: ["low", "auto"], label: { "en-US": "Moderation", "zh-CN": "审核策略" } },
+      { key: "custom_size", type: "string", default: "", label: { "en-US": "Custom Size", "zh-CN": "自定义尺寸" } },
+    ],
+  },
+  "gpt-image-2.5-ext-am": {
+    resolutions: ["1K", "2K", "4K"], ratios: GPT_25_EXT_RATIOS, quantities: [1, 2, 3, 4], maxImages: 16,
+    extraParams: [
+      { key: "version", type: "enum", default: "flare", options: ["flare", "sunburst"], label: { "en-US": "Version", "zh-CN": "版本" } },
+    ],
+  },
+  "gpt-image-2.6-flare-am": {
+    resolutions: ["2k", "1k", "4k"], ratios: ["1:1", "auto", "follow_input", ...GPT_BASE_RATIOS.slice(1)], quantities: [1, 2, 3, 4], maxImages: 16,
+    extraParams: [
+      { key: "quality", type: "enum", default: "low", options: ["auto", "low", "medium", "high", "xhigh", "max"], label: { "en-US": "Quality", "zh-CN": "图片质量" } },
+      { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg", "webp", "gif", "svg"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "output_compression", type: "number", min: 0, max: 100, step: 1, label: { "en-US": "Output Compression", "zh-CN": "输出压缩" } },
+      { key: "moderation", type: "enum", default: "low", options: ["low", "auto"], label: { "en-US": "Moderation", "zh-CN": "审核策略" } },
+      { key: "custom_size", type: "string", default: "", label: { "en-US": "Custom Size", "zh-CN": "自定义尺寸" } },
+      { key: "mask_url", type: "string", default: "", label: { "en-US": "Mask URL", "zh-CN": "遮罩 URL" } },
+      { key: "markup_url", type: "string", default: "", label: { "en-US": "Markup URL", "zh-CN": "标注图 URL" } },
+      { key: "markup", type: "object", label: { "en-US": "Markup", "zh-CN": "标注配置" } },
+      { key: "complexity", type: "enum", default: "", options: ["", "low", "medium", "high"], label: { "en-US": "Complexity", "zh-CN": "复杂度" } },
+      { key: "safety_identifier", type: "string", default: "", label: { "en-US": "Safety Identifier", "zh-CN": "安全标识" } },
+      { key: "frame_count", type: "number", min: 2, max: 16, step: 1, label: { "en-US": "Frame Count", "zh-CN": "GIF 帧数" } },
+      { key: "frame_duration_ms", type: "number", min: 20, step: 1, label: { "en-US": "Frame Duration (ms)", "zh-CN": "GIF 帧间隔（毫秒）" } },
+      { key: "svg_model", type: "string", default: "", label: { "en-US": "SVG Model", "zh-CN": "SVG 模型" } },
+      { key: "svg_reasoning_effort", type: "enum", default: "", options: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"], label: { "en-US": "SVG Reasoning Effort", "zh-CN": "SVG 推理强度" } },
+      { key: "svg", type: "object", label: { "en-US": "SVG Options", "zh-CN": "SVG 配置" } },
+    ],
+  },
+  "gpt-image-2.6-sunburst-am": {
+    resolutions: ["2k", "1k", "4k"], ratios: ["1:1", "auto", "follow_input", ...GPT_BASE_RATIOS.slice(1)], quantities: [1, 2, 3, 4], maxImages: 16,
+    extraParams: [
+      { key: "quality", type: "enum", default: "low", options: ["auto", "low", "medium", "high", "xhigh", "max"], label: { "en-US": "Quality", "zh-CN": "图片质量" } },
+      { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg", "webp", "gif", "svg"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "output_compression", type: "number", min: 0, max: 100, step: 1, label: { "en-US": "Output Compression", "zh-CN": "输出压缩" } },
+      { key: "moderation", type: "enum", default: "low", options: ["low", "auto"], label: { "en-US": "Moderation", "zh-CN": "审核策略" } },
+      { key: "custom_size", type: "string", default: "", label: { "en-US": "Custom Size", "zh-CN": "自定义尺寸" } },
+      { key: "mask_url", type: "string", default: "", label: { "en-US": "Mask URL", "zh-CN": "遮罩 URL" } },
+      { key: "markup_url", type: "string", default: "", label: { "en-US": "Markup URL", "zh-CN": "标注图 URL" } },
+      { key: "markup", type: "object", label: { "en-US": "Markup", "zh-CN": "标注配置" } },
+      { key: "complexity", type: "enum", default: "", options: ["", "low", "medium", "high"], label: { "en-US": "Complexity", "zh-CN": "复杂度" } },
+      { key: "safety_identifier", type: "string", default: "", label: { "en-US": "Safety Identifier", "zh-CN": "安全标识" } },
+      { key: "frame_count", type: "number", min: 2, max: 16, step: 1, label: { "en-US": "Frame Count", "zh-CN": "GIF 帧数" } },
+      { key: "frame_duration_ms", type: "number", min: 20, step: 1, label: { "en-US": "Frame Duration (ms)", "zh-CN": "GIF 帧间隔（毫秒）" } },
+      { key: "svg_model", type: "string", default: "", label: { "en-US": "SVG Model", "zh-CN": "SVG 模型" } },
+      { key: "svg_reasoning_effort", type: "enum", default: "", options: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"], label: { "en-US": "SVG Reasoning Effort", "zh-CN": "SVG 推理强度" } },
+      { key: "svg", type: "object", label: { "en-US": "SVG Options", "zh-CN": "SVG 配置" } },
+    ],
+  },
+  "gpt-image-2.6-ext-am": {
+    resolutions: ["1k", "2k", "4k"], ratios: GPT_26_EXT_RATIOS, quantities: [1], maxImages: 16,
+    extraParams: [
+      { key: "version", type: "enum", default: "flare", options: ["flare", "sunburst"], label: { "en-US": "Version", "zh-CN": "版本" } },
+      { key: "quality", type: "enum", default: "", options: ["", "auto", "low", "medium", "high", "xhigh", "max"], label: { "en-US": "Quality", "zh-CN": "图片质量" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg", "webp", "gif", "svg"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "complexity", type: "enum", default: "", options: ["", "low", "medium", "high"], label: { "en-US": "Complexity", "zh-CN": "复杂度" } },
+      { key: "svg_model", type: "string", default: "", label: { "en-US": "SVG Model", "zh-CN": "SVG 模型" } },
+      { key: "svg_reasoning_effort", type: "enum", default: "", options: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"], label: { "en-US": "SVG Reasoning Effort", "zh-CN": "SVG 推理强度" } },
+      { key: "svg", type: "object", label: { "en-US": "SVG Options", "zh-CN": "SVG 配置" } },
+    ],
+  },
+  "nano-banana-am": { resolutions: ["1K"], ratios: NB_RATIOS_11, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-ext-am": { resolutions: ["1K"], ratios: NB_RATIOS_11, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-2-am": { resolutions: ["0.5K", "1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-2-ext-am": { resolutions: ["0.5K", "1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-2-1-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1, 2, 3, 4], maxImages: 14, extraParams: [] },
+  "nano-banana-2-1-ext-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-pro-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_11, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-pro-ext-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_11, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-2-lite-am": { resolutions: ["1K"], ratios: NB_RATIOS_11, quantities: [1, 2, 3, 4], maxImages: 14, extraParams: [] },
+  "nano-banana-2-lite-ext-am": { resolutions: ["1K"], ratios: NB_RATIOS_11, quantities: [1, 2, 3, 4], maxImages: 14, extraParams: [] },
+  "seedream-5-0-lite-am": {
+    resolutions: ["2K", "3K", "4K"], ratios: SEEDREAM_RATIOS, quantities: intRange(1, 15), maxImages: 14,
+    extraParams: [
+      { key: "output_format", type: "enum", default: "jpeg", options: ["jpeg", "png"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "watermark", type: "boolean", default: false, label: { "en-US": "Watermark", "zh-CN": "添加水印" } },
+    ],
+  },
+  "seedream-5-0-pro-am": {
+    resolutions: ["1.5K", "1K", "2K"], ratios: SEEDREAM_RATIOS, quantities: [1], maxImages: 10,
+    capabilities: ["text_to_image", "image_to_image", "image_layer_decomposition"],
+    capabilityInputSlots: {
+      text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
+      image_to_image: { images: { min: 1, max: 10 }, text: { required: true } },
+      image_layer_decomposition: { images: { min: 1, max: 1 }, text: { required: false } },
+    },
+    extraParams: [],
+  },
+  "z-image-turbo-am": {
+    resolutions: ["1K", "2K"], ratios: ZIMAGE_RATIOS, quantities: [1], maxImages: 0,
+    capabilities: ["text_to_image"],
+    capabilityInputSlots: {
+      text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
+    },
+    extraParams: [
+      { key: "prompt_extend", type: "boolean", default: false, label: { "en-US": "Prompt Extend", "zh-CN": "提示词扩展" } },
+    ],
+  },
+};
+
+function studioImageCatalogModel(id) {
+  let brandId = "openai";
+  let brandName = "OpenAI";
+  let enName = id;
+  let zhName = id;
+  let isNew = false;
+  if (id.startsWith("nano-banana")) {
+    brandId = "google";
+    brandName = "Google";
+    enName = "Nano Banana (" + id + ")";
+    zhName = "Nano Banana (" + id + ")";
+    isNew = id.includes("2-1") || id.includes("pro");
+  } else if (id.startsWith("seedream")) {
+    brandId = "bytedance";
+    brandName = "ByteDance";
+    enName = id === "seedream-5-0-pro-am" ? "Seedream 5.0 Pro" : "Seedream 5.0 Lite";
+    zhName = id === "seedream-5-0-pro-am" ? "豆包 Seedream 5.0 Pro" : "豆包 Seedream 5.0 Lite";
+    isNew = true;
+  } else if (id === "z-image-turbo-am") {
+    brandId = "zhipu";
+    brandName = "Zhipu";
+    enName = "Z-Image Turbo";
+    zhName = "Z-Image Turbo";
+  } else {
+    enName = "GPT Image (" + id + ")";
+    zhName = "GPT 绘图 (" + id + ")";
+    isNew = id.includes("2.6");
+  }
+  const spec = IMAGE_CATALOG_SPECS[id] || {
+    resolutions: ["1k", "2k", "4k"],
+    ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"],
+    quantities: [1],
+    maxImages: 14,
+    extraParams: [],
+  };
+  const capabilities = spec.capabilities || ["text_to_image", "image_to_image"];
+  const maxCount = spec.quantities[spec.quantities.length - 1];
+  const defaultRatio = spec.ratios.includes("1:1") ? "1:1" : spec.ratios[0];
+  const qualityParam = spec.extraParams.find(function (p) { return p.key === "quality"; });
+  const inputSlots = spec.maxImages > 0
+    ? [{ key: "images", type: "image", required: false, min_count: 0, max_count: spec.maxImages, accept: ["image/*"] }]
+    : [];
+  const capabilityInputSlots = spec.capabilityInputSlots || {
+    text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
+    image_to_image: { images: { min: 1, max: spec.maxImages }, text: { required: true } },
+  };
+  const params = [
+    { key: "size", type: "enum", default: defaultRatio, options: spec.ratios, label: { "en-US": "Aspect Ratio", "zh-CN": "画幅比例" } },
+    { key: "resolution", type: "enum", default: spec.resolutions[0], options: spec.resolutions, label: { "en-US": "Resolution", "zh-CN": "分辨率" } },
+    { key: "n", type: "enum", default: spec.quantities[0], min: spec.quantities[0], max: maxCount, step: 1, options: spec.quantities, label: { "en-US": "Image Count", "zh-CN": "生成张数" } },
+    ...spec.extraParams,
+  ];
+  return {
+    id: id,
+    display_name: { "en-US": enName, "zh-CN": zhName },
+    brand_id: brandId,
+    brand_name: brandName,
+    kind: "image",
+    protocol: "studio_task_v1",
+    endpoint: "/studio/v1/tasks",
+    is_new: isNew,
+    capabilities: capabilities,
+    canvas_slots: {
+      aspect_ratio: { options: spec.ratios, default: defaultRatio },
+      quality: qualityParam ? { options: qualityParam.options, default: qualityParam.default } : null,
+      count: { min: spec.quantities[0], max: maxCount, default: spec.quantities[0], options: spec.quantities },
+      input_slots: inputSlots,
+      capability_input_slots: capabilityInputSlots,
+    },
+    resolution_matrix: {
+      strategy: "split",
+      axes: {
+        quality_axis: { api_field: "resolution", default: spec.resolutions[0], options: spec.resolutions },
+        ratio_axis: { api_field: "size", default: defaultRatio, options: spec.ratios },
+        aspect_ratio_axis: { api_field: "size", default: defaultRatio, options: spec.ratios },
+        quantity_axis: { api_field: "n", unit: "张", default: spec.quantities[0], options: spec.quantities },
+      },
+    },
+    parameters: params,
+  };
+}
+
+export const studioCatalog = {
+  models: meta.models.map(studioImageCatalogModel),
 };
 
 function trimmed(value) {
@@ -1307,7 +1550,74 @@ export function buildContentRequest(ctx) {
   throw new Error("artifact_not_found");
 }
 
+function studioImageArtifacts(ctx, task) {
+  const ctxArtifacts = ctx && ctx.artifacts && typeof ctx.artifacts === "object" && !Array.isArray(ctx.artifacts) ? ctx.artifacts : null;
+  if (ctxArtifacts) {
+    const mapped = [];
+    for (const item of Object.values(ctxArtifacts)) {
+      if (!item || typeof item !== "object" || !trimmed(item.url)) continue;
+      mapped.push({
+        key: trimmed(item.key) || "image-" + mapped.length,
+        type: trimmed(item.type) || "image",
+        url: trimmed(item.url),
+        mime_type: trimmed(item.mimeType) || trimmed(item.mime_type) || "image/png",
+      });
+    }
+    if (mapped.length > 0) return mapped;
+  }
+  const data = imageTaskData(task);
+  const images = data && data.result && Array.isArray(data.result.images) ? data.result.images : [];
+  const artifacts = [];
+  for (const img of images) {
+    const urls = img && Array.isArray(img.url) ? img.url : (img && typeof img.url === "string" ? [img.url] : []);
+    for (const url of urls) {
+      if (!trimmed(url)) continue;
+      artifacts.push({ key: "image-" + artifacts.length, type: "image", url: trimmed(url), mime_type: "image/png" });
+    }
+  }
+  return artifacts;
+}
+
 export const native = {
+  decodeStudioSubmit: function (ctx) {
+    if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
+    const envelope = object(ctx.body.value, "request body must be an object");
+    const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
+    const inputs = envelope.inputs && typeof envelope.inputs === "object" && !Array.isArray(envelope.inputs) ? envelope.inputs : {};
+    const flat = Object.assign({}, params, { model: envelope.model });
+    if (trimmed(envelope.prompt) && !flat.prompt) flat.prompt = envelope.prompt;
+    const rawImages = Array.isArray(inputs.images) ? inputs.images : Array.isArray(inputs.image) ? inputs.image : [];
+    if (rawImages.length > 0 && !flat.image_urls) {
+      flat.image_urls = rawImages.map(function (item) { return typeof item === "string" ? item : item && item.url; }).filter(Boolean);
+    }
+    if (inputs.mask && !flat.mask_url) {
+      const m = Array.isArray(inputs.mask) ? inputs.mask[0] : inputs.mask;
+      if (typeof m === "string") flat.mask_url = m;
+      else if (m && m.url) flat.mask_url = m.url;
+    }
+    return native.decodeImageGeneration({ body: { kind: "json", value: flat } });
+  },
+  renderStudioSubmitted: function (_ctx, task) {
+    return {
+      task_id: (task && task.task_id) || "",
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
+  },
+  renderStudioTask: function (ctx, task) {
+    const status = String((task && task.status) || "").toUpperCase();
+    const data = imageTaskData(task);
+    const reason = failureReason(data, task && task.fail_reason);
+    return {
+      task_id: (task && task.task_id) || "",
+      status: status,
+      progress: (task && task.progress) || "",
+      artifacts: status === "SUCCESS" ? studioImageArtifacts(ctx, task) : [],
+      error: status === "FAILURE" || reason ? { code: "task_failed", message: reason || "AM image task failed" } : null,
+    };
+  },
   decodeImageGeneration: function (ctx) {
     if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
     const request = object(ctx.body.value, "request body must be an object");

@@ -65,9 +65,96 @@ export const meta = {
   }),
   routes: [
     { method: "POST", path: "/seedance-hub/v1/api/asset", type: "dynamic", decode: "decodeAssetAction", render: "renderAsset" },
-    { method: "POST", path: "/seedance-hub/api/v3/contents/generations/tasks", type: "submit", decode: "createTask", render: "taskCreated" },
-    { method: "GET", path: "/seedance-hub/api/v3/contents/generations/tasks/:task_id", type: "query", render: "taskStatus" },
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: Array.from(VIDEO_MODELS.keys()), decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
   ],
+};
+
+const SEEDANCE_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"];
+const SEEDANCE_20_DURATIONS = [-1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+const SEEDANCE_25_DURATIONS = [-1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30];
+
+export const studioCatalog = {
+  models: Array.from(VIDEO_MODELS.entries()).map(function ([id, resolutions]) {
+    const isV25 = id.includes("2-5");
+    const durations = isV25 ? SEEDANCE_25_DURATIONS : SEEDANCE_20_DURATIONS;
+    const defaultDuration = isV25 ? -1 : 5;
+    const defaultResolution = resolutions.includes("720p") ? "720p" : resolutions[0];
+    const maxImages = isV25 ? 30 : 9;
+    const maxVideos = isV25 ? 10 : 3;
+    const maxAudios = isV25 ? 10 : 3;
+    const capabilities = [
+      "text_to_video",
+      "image_to_video_reference",
+      "image_to_video_frames",
+      "video_to_video",
+      "image_audio_to_video",
+    ];
+    if (isV25) capabilities.push("audio_to_video");
+    capabilities.push("draft", "regeneration");
+    const params = [
+      { key: "ratio", type: "enum", default: "16:9", options: SEEDANCE_RATIOS, label: { "en-US": "Aspect Ratio", "zh-CN": "画幅比例" } },
+      { key: "resolution", type: "enum", default: defaultResolution, options: resolutions, label: { "en-US": "Resolution", "zh-CN": "分辨率" } },
+      { key: "duration", type: "enum", default: defaultDuration, options: durations, label: { "en-US": "Duration (seconds)", "zh-CN": "时长（秒）" } },
+      { key: "draft", type: "boolean", default: isV25, label: { "en-US": "Draft Mode (480p)", "zh-CN": "草稿模式 (480p)" } },
+      { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
+      { key: "watermark", type: "boolean", default: false, label: { "en-US": "Watermark", "zh-CN": "添加水印" } },
+      { key: "return_last_frame", type: "boolean", default: false, label: { "en-US": "Return Last Frame", "zh-CN": "返回尾帧" } },
+    ];
+    if (isV25) {
+      params.push(
+        { key: "output_format", type: "enum", default: "mp4", options: ["mp4", "mov"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+        { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference", "edit", "extend"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
+      );
+    }
+    return {
+      id: id,
+      display_name: { "en-US": id, "zh-CN": id },
+      brand_id: "bytedance",
+      brand_name: "ByteDance",
+      kind: "video",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      extra_endpoints: { asset: "/seedance-hub/v1/api/asset" },
+      is_new: isV25,
+      capabilities: capabilities,
+      canvas_slots: {
+        aspect_ratio: { options: SEEDANCE_RATIOS, default: "16:9" },
+        duration: { options: durations, default: defaultDuration },
+        draft_toggle: true,
+        input_slots: [
+          { key: "images", type: "image", required: false, min_count: 0, max_count: maxImages, accept: ["image/*"] },
+          { key: "first_frame", type: "image", required: false, min_count: 0, max_count: 1, accept: ["image/*"] },
+          { key: "last_frame", type: "image", required: false, min_count: 0, max_count: 1, accept: ["image/*"] },
+          { key: "videos", type: "video", required: false, min_count: 0, max_count: maxVideos, accept: ["video/*"] },
+          { key: "audios", type: "audio", required: false, min_count: 0, max_count: maxAudios, accept: ["audio/*"] },
+        ],
+        capability_input_slots: {
+          text_to_video: { images: { min: 0, max: 0 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: true } },
+          image_to_video_reference: { images: { min: 1, max: maxImages }, videos: { min: 0, max: maxVideos }, audios: { min: 0, max: maxAudios }, text: { required: false } },
+          image_to_video_frames: { images: { min: 1, max: 2 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: false } },
+          video_to_video: { images: { min: 0, max: maxImages }, videos: { min: 1, max: maxVideos }, audios: { min: 0, max: maxAudios }, text: { required: false } },
+          image_audio_to_video: { images: { min: 1, max: maxImages }, videos: { min: 0, max: 0 }, audios: { min: 1, max: maxAudios }, text: { required: false } },
+          ...(isV25 ? { audio_to_video: { images: { min: 0, max: 0 }, videos: { min: 0, max: 0 }, audios: { min: 1, max: maxAudios }, text: { required: false } } } : {}),
+        },
+      },
+      resolution_matrix: {
+        strategy: "split",
+        axes: {
+          quality_axis: { api_field: "resolution", default: defaultResolution, options: resolutions },
+          ratio_axis: { api_field: "ratio", default: "16:9", options: SEEDANCE_RATIOS },
+          aspect_ratio_axis: { api_field: "ratio", default: "16:9", options: SEEDANCE_RATIOS },
+          quantity_axis: { api_field: "duration", unit: "秒", default: defaultDuration, options: durations },
+          duration_axis: { api_field: "duration", unit: "秒", default: defaultDuration, options: durations },
+        },
+      },
+      parameters: params,
+      rules: [
+        { when: { draft: true }, lock_params: { resolution: "480p" } },
+        { when: { capability: "regeneration" }, override_prompt_required: false },
+      ],
+    };
+  }),
 };
 
 function text(value) { return typeof value === "string" ? value.trim() : ""; }
@@ -286,6 +373,59 @@ export const native = {
   renderAsset: function (ctx, task) {
     actionValue(ctx);
     return copy(responseBody(task.data));
+  },
+  decodeStudioSubmit: function (ctx) {
+    const envelope = bodyValue(ctx);
+    const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
+    const inputs = envelope.inputs && typeof envelope.inputs === "object" && !Array.isArray(envelope.inputs) ? envelope.inputs : {};
+    const flat = Object.assign({}, params, { model: envelope.model });
+    if (flat.draft_mode === true) {
+      flat.draft = true;
+      delete flat.draft_mode;
+    }
+    const originID = text(envelope.origin_task_id);
+    if (originID) {
+      flat.content = [{ type: "draft_task", draft_task: { id: originID } }];
+    } else if (!Array.isArray(flat.content)) {
+      const content = [];
+      if (text(envelope.prompt)) content.push({ type: "text", text: text(envelope.prompt) });
+      for (const img of Array.isArray(inputs.images) ? inputs.images : []) {
+        const url = typeof img === "string" ? text(img) : text(img && img.url);
+        if (url) content.push({ type: "image_url", role: img && img.role ? img.role : "reference_image", image_url: { url: url } });
+      }
+      for (const vid of Array.isArray(inputs.videos) ? inputs.videos : []) {
+        const url = typeof vid === "string" ? text(vid) : text(vid && vid.url);
+        if (url) content.push({ type: "video_url", role: "reference_video", video_url: { url: url } });
+      }
+      if (content.length > 0) flat.content = content;
+    }
+    return native.createTask({ body: { kind: "json", value: flat } });
+  },
+  renderStudioSubmitted: function (_ctx, task) {
+    return {
+      task_id: (task && task.task_id) || "",
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
+  },
+  renderStudioTask: function (_ctx, task) {
+    const status = String((task && task.status) || "").toUpperCase();
+    const body = responseBody(task && task.data);
+    const artifacts = [];
+    if (status === "SUCCESS" && body.content) {
+      if (text(body.content.video_url)) artifacts.push({ key: "video-0", type: "video", url: text(body.content.video_url), mime_type: "video/mp4" });
+      if (text(body.content.last_frame_url)) artifacts.push({ key: "last-frame", type: "image", url: text(body.content.last_frame_url), mime_type: "image/png" });
+    }
+    const reason = text(task && task.fail_reason) || (body.error && text(body.error.message));
+    return {
+      task_id: (task && task.task_id) || "",
+      status: status,
+      progress: (task && task.progress) || "",
+      artifacts: artifacts,
+      error: status === "FAILURE" || reason ? { code: "task_failed", message: reason || "Seedance task failed" } : null,
+    };
   },
   error: function (_ctx, error) { return { error: { code: error.code, message: error.message } }; },
 };

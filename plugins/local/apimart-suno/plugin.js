@@ -121,14 +121,46 @@ export const meta = {
     { label: "All stems", facts: { requests: 1, action: "stemsAll", max_mode: false } },
     { label: "Multi-format download", facts: { requests: 1, action: "download", max_mode: false } },
   ],
-  routes: Object.keys(ACTIONS).map(function (action) {
-    return { method: "POST", path: "/am/suno/v1/generations" + (action === "generation" ? "" : "/" + action), type: "submit", action: action, decode: "decodeSubmit", render: "renderSubmitted" };
-  }).concat([{ method: "GET", path: "/am/suno/v1/tasks/:task_id", type: "query", render: "renderTask" }]),
+  routes: [
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: ["suno-am"], decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
+  ],
+};
+
+export const studioCatalog = {
+  models: [
+    {
+      id: "suno-am",
+      display_name: { "en-US": "Suno Music", "zh-CN": "Suno 音乐生成" },
+      brand_id: "suno",
+      brand_name: "Suno",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: Object.keys(ACTIONS),
+      canvas_slots: {
+        input_slots: [
+          { key: "audios", type: "audio", required: false, min_count: 0, max_count: 2, accept: ["audio/*"] },
+        ],
+      },
+      parameters: [
+        { key: "version", type: "enum", required: true, default: "v6", options: VERSIONS, label: { "en-US": "Model Version", "zh-CN": "模型版本" } },
+        { key: "custom", type: "boolean", default: false, label: { "en-US": "Custom Mode", "zh-CN": "自定义模式" } },
+        { key: "instrumental", type: "boolean", default: false, label: { "en-US": "Instrumental", "zh-CN": "纯音乐" } },
+        { key: "title", type: "string", label: { "en-US": "Title", "zh-CN": "歌曲标题" } },
+        { key: "style", type: "string", label: { "en-US": "Style", "zh-CN": "音乐风格" } },
+        { key: "negative_tags", type: "string", label: { "en-US": "Negative Tags", "zh-CN": "排除标签" } },
+        { key: "vocal_gender", type: "enum", default: "", options: ["", "m", "f"], label: { "en-US": "Vocal Gender", "zh-CN": "人声性别" } },
+        { key: "max_mode", type: "boolean", default: false, label: { "en-US": "Max Mode", "zh-CN": "Max 高质模式" } },
+        { key: "audio_format", type: "enum", default: "mp3", options: ["mp3", "wav"], label: { "en-US": "Audio Format", "zh-CN": "音频格式" } },
+      ],
+    },
+  ],
 };
 
 const SUBMIT_ACTIONS = new Map();
-for (const route of meta.routes) {
-  if (route.type === "submit" && route.method === "POST") SUBMIT_ACTIONS.set(route.path, route.action);
+for (const action of Object.keys(ACTIONS)) {
+  SUBMIT_ACTIONS.set("/am/suno/v1/generations" + (action === "generation" ? "" : "/" + action), action);
 }
 
 function object(value, field) {
@@ -482,7 +514,82 @@ function publicResult(value, depth = 0) {
   return projected;
 }
 
+const STUDIO_SUNO_CAPABILITY_TO_ACTION = {
+  music_generation: "generation",
+  song_generation: "generation",
+  custom_music: "generation",
+  instrumental_music: "generation",
+  audio_generation: "generation",
+  lyrics_generation: "lyrics",
+};
+
 export const native = {
+  decodeStudioSubmit: function (ctx) {
+    if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
+    const envelope = object(ctx.body.value, "request body");
+    const rawCap = text(envelope.capability) || "generation";
+    const action = STUDIO_SUNO_CAPABILITY_TO_ACTION[rawCap] || rawCap;
+    if (!Object.prototype.hasOwnProperty.call(ACTIONS, action)) throw new Error("unsupported Suno capability: " + action);
+    const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
+    const flat = Object.assign({}, params);
+    delete flat.model;
+    if (action === "generation" && !text(flat.version)) flat.version = "v6";
+    if (rawCap === "instrumental_music" && flat.instrumental === undefined) flat.instrumental = true;
+    if (text(envelope.prompt) && !flat.prompt && !flat.gpt_description_prompt) flat.prompt = envelope.prompt;
+    if (text(envelope.origin_task_id) && !flat.task_id && ACTIONS[action].fields.includes("task_id")) {
+      flat.task_id = text(envelope.origin_task_id);
+    }
+    const body = normalizedRequest(action, flat);
+    const ids = originIDs(action, body);
+    const intent = { kind: "submit", model: "suno-am", action: action, requestBody: body };
+    if (ids.length) intent.originTaskIds = ids;
+    return intent;
+  },
+  renderStudioSubmitted: function (_ctx, task) {
+    return {
+      task_id: (task && task.task_id) || "",
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
+  },
+  renderStudioTask: function (ctx, task) {
+    const status = String((task && task.status) || "").toUpperCase();
+    const artifacts = [];
+    if (status === "SUCCESS") {
+      const ctxArtifacts = ctx && ctx.artifacts && typeof ctx.artifacts === "object" && !Array.isArray(ctx.artifacts) ? ctx.artifacts : null;
+      if (ctxArtifacts && Object.keys(ctxArtifacts).length > 0) {
+        for (const item of Object.values(ctxArtifacts)) {
+          if (item && text(item.url)) {
+            artifacts.push({
+              key: text(item.key) || "audio-" + artifacts.length,
+              type: text(item.type) || "audio",
+              url: text(item.url),
+              mime_type: text(item.mimeType) || text(item.mime_type) || "audio/mpeg",
+            });
+          }
+        }
+      } else {
+        for (const entry of artifactEntries(task)) {
+          artifacts.push({
+            key: entry.key,
+            type: entry.type,
+            url: entry.url,
+            mime_type: entry.type === "video" ? "video/mp4" : entry.type === "image" ? "image/png" : "audio/mpeg",
+          });
+        }
+      }
+    }
+    const reason = text(task && task.fail_reason);
+    return {
+      task_id: (task && task.task_id) || "",
+      status: status,
+      progress: (task && task.progress) || "",
+      artifacts: artifacts,
+      error: status === "FAILURE" || reason ? { code: "task_failed", message: publicMessage(reason) || "Suno task failed" } : null,
+    };
+  },
   decodeSubmit: function (ctx) {
     const action = ctx.method === "POST" ? SUBMIT_ACTIONS.get(ctx.path) : undefined;
     if (!action) throw new Error("unsupported Suno route");

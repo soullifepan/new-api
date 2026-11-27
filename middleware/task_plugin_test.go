@@ -140,6 +140,42 @@ func TestAPIMartSunoNativeRouteActions(t *testing.T) {
 		if route.Type != jsplugin.RouteTypeSubmit {
 			continue
 		}
+		if route.Path == "/studio/v1/tasks" {
+			t.Run("studio_v1_tasks_generation", func(t *testing.T) {
+				body, exists := requests["generation"]
+				require.True(t, exists, "missing request fixture for generation")
+				params := make(map[string]any, len(body))
+				for k, v := range body {
+					if k == "model" || k == "prompt" {
+						continue
+					}
+					params[k] = v
+				}
+				envelope := map[string]any{
+					"model":      "suno-am",
+					"capability": "generation",
+					"prompt":     body["prompt"],
+					"params":     params,
+				}
+				encoded, err := common.Marshal(envelope)
+				require.NoError(t, err)
+				recorder := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(recorder)
+				c.Request = httptest.NewRequest(route.Method, route.Path, bytes.NewReader(encoded))
+				c.Request.Header.Set("Content-Type", "application/json")
+				requestContext, err := buildTaskPluginRouteRequest(c)
+				require.NoError(t, err)
+
+				value, err := plugin.Engine.CallMember(context.Background(), "native", route.Decode, requestContext.JSValue())
+				require.NoError(t, err)
+				intent, ok := value.(map[string]any)
+				require.True(t, ok)
+				assert.Equal(t, "submit", intent["kind"])
+				assert.Equal(t, "suno-am", intent["model"])
+				assert.Equal(t, "generation", intent["action"])
+			})
+			continue
+		}
 		t.Run(route.Action, func(t *testing.T) {
 			body, exists := requests[route.Action]
 			require.True(t, exists, "missing request fixture for %s", route.Action)

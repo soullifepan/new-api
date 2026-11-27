@@ -9,6 +9,8 @@ const MAX_REQUEST_SECONDS = 3600;
 const MAX_MEDIA_SECONDS = 14400;
 const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
 const REQUEST_FIELDS = ["model", "mediaUrl", "target_language", "source_language", "dubbing_model", "duration_seconds"];
+const ENVELOPE_FIELDS = ["model", "capability", "prompt", "inputs", "params", "origin_task_id"];
+const PARAM_FIELDS = ["target_language", "source_language", "dubbing_model"];
 const OUTPUTS = [
   { key: "lossless_audio", outputType: "flac", type: "audio", mimeType: "audio/flac" },
   { key: "subtitles", outputType: "vtt", type: "file", mimeType: "text/vtt" },
@@ -39,8 +41,65 @@ export const meta = {
     { label: "dubbing_v2 · 60 seconds · estimate", facts: { upstream_usd: 2.2 } },
   ],
   routes: [
-    { method: "POST", path: "/el-tools/v1/tasks", type: "submit", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "GET", path: "/el-tools/v1/tasks/:task_id", type: "query", render: "renderTask" },
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: [MODEL], decode: "decodeSubmit", render: "renderSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderTask" },
+  ],
+};
+
+export const studioCatalog = {
+  models: [
+    {
+      id: MODEL,
+      display_name: { "en-US": "ElevenLabs Dubbing", "zh-CN": "ElevenLabs 配音" },
+      brand_id: "elevenlabs",
+      brand_name: "ElevenLabs",
+      kind: "tool",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capability: ACTION,
+      capabilities: [ACTION],
+      is_new: true,
+      input_slots: [
+        {
+          key: "media",
+          field_key: "mediaUrl",
+          type: "media",
+          required: true,
+          min_count: 1,
+          max_count: 1,
+          max_size_mb: 500,
+          max_size_bytes: 500 * 1024 * 1024,
+          formats: ["MP4", "MOV", "M4V", "WEBM", "MP3", "WAV", "M4A", "FLAC"],
+          accept: ["audio/*", "video/*"],
+        },
+      ],
+      parameters: [
+        {
+          key: "target_language",
+          type: "enum",
+          required: true,
+          default: "zh",
+          options: ["zh", "en", "ja", "ko", "es", "fr", "de", "pt", "ru", "it", "hi", "ar"],
+          label: { "en-US": "Target Language", "zh-CN": "目标语言" },
+        },
+        {
+          key: "source_language",
+          type: "enum",
+          required: false,
+          default: "",
+          options: ["", "zh", "en", "ja", "ko", "es", "fr", "de", "pt", "ru", "it", "hi", "ar"],
+          label: { "en-US": "Source Language", "zh-CN": "源语言" },
+        },
+        {
+          key: "dubbing_model",
+          type: "enum",
+          required: true,
+          default: DEFAULT_DUBBING_MODEL,
+          options: ["dubbing_v1", "dubbing_v2"],
+          label: { "en-US": "Dubbing Model", "zh-CN": "配音模型" },
+        },
+      ],
+    },
   ],
 };
 
@@ -177,23 +236,97 @@ function outputEntries(data) {
   return entries;
 }
 
-function nativeTask(task) {
-  const status = String(task.status || "").toUpperCase();
-  const snapshot = plainObject(task.data) || {};
-  const data = {
-    target_language: trimmed(snapshot.target_language),
-    upstream_status: trimmed(snapshot.status),
-    results: status === "SUCCESS" ? outputEntries(snapshot) : [],
-  };
-  const output = {
-    task_id: task.task_id || "",
+function taskArtifacts(ctx, data) {
+  const ctxArtifacts = plainObject(ctx && ctx.artifacts);
+  if (ctxArtifacts) {
+    const mapped = [];
+    for (let index = 0; index < OUTPUTS.length; index++) {
+      const key = "output-" + index;
+      const item = plainObject(ctxArtifacts[key]);
+      if (item && trimmed(item.url)) {
+        mapped.push({
+          key: trimmed(item.key) || key,
+          type: trimmed(item.type) || OUTPUTS[index].type,
+          url: trimmed(item.url),
+          mime_type: trimmed(item.mimeType) || trimmed(item.mime_type) || OUTPUTS[index].mimeType,
+        });
+      }
+    }
+    if (mapped.length > 0) return mapped;
+  }
+  return outputEntries(data).map(function (entry, index) {
+    return {
+      key: "output-" + index,
+      type: OUTPUTS[index].type,
+      url: entry.url,
+      mime_type: OUTPUTS[index].mimeType,
+    };
+  });
+}
+
+function renderTaskEnvelope(ctx, task) {
+  const status = String((task && task.status) || "").toUpperCase();
+  const progress = (task && task.progress) || "";
+  const failReason = trimmed(task && task.fail_reason);
+  const error =
+    status === "FAILURE" || failReason
+      ? { code: "task_failed", message: failReason || "ElevenLabs dubbing failed" }
+      : null;
+  return {
+    task_id: (task && task.task_id) || "",
     status: status,
-    progress: task.progress || "",
-    fail_reason: task.fail_reason || "",
-    data: data,
+    progress: progress,
+    artifacts: status === "SUCCESS" ? taskArtifacts(ctx, task && task.data) : [],
+    error: error,
   };
-  if (status === "SUCCESS") output.artifact_metadata = { source: "ElevenLabs signed result URL" };
-  return output;
+}
+
+function decodeStudioEnvelope(value) {
+  const envelope = object(value, "request body must be an object");
+  for (const key of Object.keys(envelope)) {
+    if (!ENVELOPE_FIELDS.includes(key)) throw new Error("unsupported field for " + MODEL + ": " + key);
+  }
+  if (trimmed(envelope.model) !== MODEL) throw new Error("unsupported ElevenLabs tool model");
+  if (hasOwn(envelope, "capability") && envelope.capability !== undefined && envelope.capability !== null) {
+    const capability = trimmed(envelope.capability);
+    if (capability && capability !== ACTION) {
+      throw new Error("capability must be " + ACTION);
+    }
+  }
+  if (hasOwn(envelope, "prompt") && envelope.prompt !== undefined && envelope.prompt !== null && typeof envelope.prompt !== "string") {
+    throw new Error("prompt must be a string");
+  }
+  const inputs = object(envelope.inputs, "inputs must be an object");
+  if (!Array.isArray(inputs.media) || inputs.media.length !== 1) {
+    throw new Error("inputs.media must contain exactly one media item");
+  }
+  const media = object(inputs.media[0], "inputs.media[0] must be an object");
+  const params = object(envelope.params, "params must be an object");
+  for (const key of Object.keys(params)) {
+    if (!PARAM_FIELDS.includes(key)) throw new Error("unsupported param for " + MODEL + ": " + key);
+  }
+  const flat = {
+    model: MODEL,
+    mediaUrl: media.url,
+    target_language: params.target_language,
+    duration_seconds: media.duration_seconds,
+  };
+  if (hasOwn(params, "source_language")) flat.source_language = params.source_language;
+  if (hasOwn(params, "dubbing_model")) flat.dubbing_model = params.dubbing_model;
+  const intent = {
+    kind: "submit",
+    model: MODEL,
+    action: ACTION,
+    requestBody: dubbingRequest(flat),
+  };
+  if (hasOwn(envelope, "origin_task_id") && envelope.origin_task_id !== undefined && envelope.origin_task_id !== null) {
+    if (typeof envelope.origin_task_id !== "string") {
+      throw new Error("origin_task_id must be a string");
+    }
+    const originTaskID = trimmed(envelope.origin_task_id);
+    if (originTaskID) intent.originTaskIds = [originTaskID];
+  }
+  return intent;
 }
 
 export function buildSubmitRequest(ctx) {
@@ -350,15 +483,19 @@ export function buildContentRequest(ctx) {
 export const native = {
   decodeSubmit: function (ctx) {
     if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
-    const body = object(ctx.body.value, "request body must be an object");
-    if (trimmed(body.model) !== MODEL) throw new Error("unsupported ElevenLabs tool model");
-    return { kind: "submit", model: MODEL, action: ACTION, requestBody: dubbingRequest(body) };
+    return decodeStudioEnvelope(ctx.body.value);
   },
   renderSubmitted: function (_ctx, task) {
-    return { task_id: task.task_id || "", status: task.status || "SUBMITTED" };
+    return {
+      task_id: (task && task.task_id) || "",
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
   },
-  renderTask: function (_ctx, task) {
-    return nativeTask(task);
+  renderTask: function (ctx, task) {
+    return renderTaskEnvelope(ctx, task);
   },
   error: function (_ctx, error) {
     return { code: error.code, message: error.message };

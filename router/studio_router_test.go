@@ -28,6 +28,7 @@ func TestStudioRoutesRequireNewAPIAuthentication(t *testing.T) {
 	engine := gin.New()
 	SetApiRouter(engine)
 	for _, testCase := range []struct{ method, path string }{
+		{http.MethodGet, "/api/studio/v1/catalog"},
 		{http.MethodGet, "/api/studio/v1/storage/sts"},
 		{http.MethodPost, "/api/studio/v1/client-logs"},
 		{http.MethodPost, "/api/studio/v1/admin/assets"},
@@ -41,6 +42,25 @@ func TestStudioRoutesRequireNewAPIAuthentication(t *testing.T) {
 		engine.ServeHTTP(recorder, httptest.NewRequest(testCase.method, testCase.path, nil))
 		assert.Equal(t, http.StatusUnauthorized, recorder.Code, testCase.path)
 	}
+	t.Run("invalid Bearer sk- token rejected on catalog", func(t *testing.T) {
+		previousDB, previousRedis := model.DB, common.RedisEnabled
+		db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+		require.NoError(t, err)
+		sqlDB, err := db.DB()
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_ = sqlDB.Close()
+			model.DB, common.RedisEnabled = previousDB, previousRedis
+		})
+		require.NoError(t, db.AutoMigrate(&model.Token{}))
+		model.DB, common.RedisEnabled = db, false
+
+		badTokenReq := httptest.NewRequest(http.MethodGet, "/api/studio/v1/catalog", nil)
+		badTokenReq.Header.Set("Authorization", "Bearer sk-invalid-test-token")
+		badTokenRec := httptest.NewRecorder()
+		engine.ServeHTTP(badTokenRec, badTokenReq)
+		assert.Equal(t, http.StatusUnauthorized, badTokenRec.Code)
+	})
 }
 
 func TestStudioCatalogRoutesRegister(t *testing.T) {

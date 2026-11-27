@@ -47,20 +47,61 @@ export const meta = {
     ],
   }],
   routes: [
-    { method: "POST", path: "/am/midjourney/v1/generations", type: "submit", action: "imagine", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/blend", type: "submit", action: "blend", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/edits", type: "submit", action: "edits", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/upscale", type: "submit", action: "upscale", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/variation", type: "submit", action: "variation", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/high-variation", type: "submit", action: "high_variation", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/low-variation", type: "submit", action: "low_variation", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/reroll", type: "submit", action: "reroll", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/zoom", type: "submit", action: "zoom", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/pan", type: "submit", action: "pan", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/remix-strong", type: "submit", action: "remix_strong", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/remix-subtle", type: "submit", action: "remix_subtle", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "POST", path: "/am/midjourney/v1/generations/video", type: "submit", action: "video", decode: "decodeSubmit", render: "renderSubmitted" },
-    { method: "GET", path: "/am/midjourney/v1/tasks/:task_id", type: "query", render: "renderTask" },
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: ["midjourney-am"], decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
+  ],
+};
+
+export const studioCatalog = {
+  models: [
+    {
+      id: "midjourney-am",
+      display_name: { "en-US": "Midjourney", "zh-CN": "Midjourney" },
+      brand_id: "midjourney",
+      brand_name: "Midjourney",
+      kind: "image",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: [
+        "text_to_image", "image_to_image", "image_blend",
+        "imagine", "blend", "edits", "upscale", "variation",
+        "high_variation", "low_variation", "reroll", "zoom", "pan",
+        "remix_strong", "remix_subtle", "video",
+      ],
+      canvas_slots: {
+        aspect_ratio: { options: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"], default: "1:1" },
+        quality: { options: ["relax", "fast", "turbo"], default: "fast" },
+        input_slots: [
+          { key: "images", type: "image", required: false, min_count: 0, max_count: 4, accept: ["image/*"] },
+        ],
+        capability_input_slots: {
+          text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
+          image_to_image: { images: { min: 1, max: 4 }, text: { required: true } },
+          image_blend: { images: { min: 2, max: 4 }, text: { required: false } },
+        },
+      },
+      resolution_matrix: {
+        strategy: "split",
+        axes: {
+          quality_axis: { api_field: "speed", default: "fast", options: ["relax", "fast", "turbo"] },
+          ratio_axis: { api_field: "aspect_ratio", default: "1:1", options: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] },
+          aspect_ratio_axis: { api_field: "aspect_ratio", default: "1:1", options: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] },
+          quantity_axis: { api_field: "batch_size", unit: "张", default: 1, options: [1] },
+        },
+      },
+      parameters: [
+        { key: "speed", type: "enum", default: "fast", options: ["relax", "fast", "turbo"], label: { "en-US": "Speed Mode", "zh-CN": "生成速度" } },
+        { key: "aspect_ratio", type: "enum", default: "1:1", options: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"], label: { "en-US": "Aspect Ratio", "zh-CN": "画幅比例" } },
+        { key: "index", type: "number", min: 1, max: 4, step: 1, label: { "en-US": "Image Index", "zh-CN": "图片序号" } },
+        { key: "video_type", type: "enum", default: "480p", options: ["480p", "720p"], label: { "en-US": "Video Resolution", "zh-CN": "视频分辨率" } },
+        { key: "batch_size", type: "number", default: 1, min: 1, max: 4, step: 1, label: { "en-US": "Batch Size", "zh-CN": "批次数" } },
+      ],
+      rules: [
+        { when: { capability: "upscale" }, override_prompt_required: false },
+        { when: { capability: "reroll" }, override_prompt_required: false },
+        { when: { capability: "image_blend" }, override_prompt_required: false },
+      ],
+    },
   ],
 };
 
@@ -230,7 +271,108 @@ function upstreamOriginTaskID(ctx, request) {
   return taskID;
 }
 
+const STUDIO_CAPABILITY_TO_ACTION = {
+  text_to_image: "imagine",
+  image_to_image: "imagine",
+  image_blend: "blend",
+  image_edit: "edits",
+  image_upscale: "upscale",
+  image_to_video: "video",
+  text_to_video: "video",
+};
+
+const STUDIO_MIDJOURNEY_ALLOWED_FIELDS = new Set([
+  "prompt",
+  "speed",
+  "base64Array",
+  "image_urls",
+  "index",
+  "task_id",
+  "batch_size",
+  "video_type",
+  "notifyHook",
+  "state",
+  "botType",
+  "accountFilter",
+  "maskBase64",
+  "dimensions",
+  "motion",
+  "end_image_url",
+]);
+
 export const native = {
+  decodeStudioSubmit: function (ctx) {
+    if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
+    const envelope = object(ctx.body.value, "request body must be an object");
+    const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
+    const inputs = envelope.inputs && typeof envelope.inputs === "object" && !Array.isArray(envelope.inputs) ? envelope.inputs : {};
+    const rawAction = trimmed(params.action) || trimmed(envelope.capability) || "imagine";
+    const action = STUDIO_CAPABILITY_TO_ACTION[rawAction] || rawAction;
+    const flat = { model: envelope.model };
+    for (const [key, value] of Object.entries(params)) {
+      if (STUDIO_MIDJOURNEY_ALLOWED_FIELDS.has(key) && value !== undefined) {
+        flat[key] = value;
+      }
+    }
+    if (!flat.speed && ["relax", "fast", "turbo"].includes(trimmed(params.mode).toLowerCase())) {
+      flat.speed = trimmed(params.mode).toLowerCase();
+    }
+    if (trimmed(envelope.prompt) && !flat.prompt) flat.prompt = trimmed(envelope.prompt);
+    const ratioCandidate = trimmed(params.aspect_ratio) || trimmed(params.size);
+    if (flat.prompt && /^\d+:\d+$/.test(ratioCandidate) && !/(?:^|\s)--ar(?:\s|$)/i.test(flat.prompt)) {
+      flat.prompt = flat.prompt + " --ar " + ratioCandidate;
+    }
+    if (trimmed(envelope.origin_task_id) && !flat.task_id && (FOLLOW_UP_ACTIONS.has(action) || action === "video")) {
+      flat.task_id = trimmed(envelope.origin_task_id);
+    }
+    const rawImages = Array.isArray(inputs.images) ? inputs.images : [];
+    if (rawImages.length > 0 && !flat.base64Array && !flat.image_urls) {
+      flat.image_urls = rawImages.map(function (item) { return typeof item === "string" ? item : item && item.url; }).filter(Boolean);
+    }
+    return native.decodeSubmit({ action: action, body: { kind: "json", value: flat } });
+  },
+  renderStudioSubmitted: function (_ctx, task) {
+    return {
+      task_id: publicTaskID(task),
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
+  },
+  renderStudioTask: function (ctx, task) {
+    const status = String((task && task.status) || "").toUpperCase();
+    const artifacts = [];
+    if (status === "SUCCESS") {
+      const ctxArtifacts = ctx && ctx.artifacts && typeof ctx.artifacts === "object" && !Array.isArray(ctx.artifacts) ? ctx.artifacts : null;
+      if (ctxArtifacts && Object.keys(ctxArtifacts).length > 0) {
+        for (const item of Object.values(ctxArtifacts)) {
+          if (item && trimmed(item.url)) {
+            artifacts.push({
+              key: trimmed(item.key) || "output-" + artifacts.length,
+              type: trimmed(item.type) || "image",
+              url: trimmed(item.url),
+              mime_type: trimmed(item.mimeType) || trimmed(item.mime_type) || "image/png",
+            });
+          }
+        }
+      } else {
+        const view = publicTaskData(task);
+        const imageURL = view && trimmed(view.imageUrl);
+        if (imageURL) artifacts.push({ key: "output-0", type: "image", url: imageURL, mime_type: "image/png" });
+        const videoURL = view && trimmed(view.videoUrl);
+        if (videoURL) artifacts.push({ key: "video-0", type: "video", url: videoURL, mime_type: "video/mp4" });
+      }
+    }
+    const reason = trimmed(task && task.fail_reason);
+    return {
+      task_id: publicTaskID(task),
+      status: status,
+      progress: (task && task.progress) || "",
+      artifacts: artifacts,
+      error: status === "FAILURE" || reason ? { code: "task_failed", message: publicMessage(reason) || "AM Midjourney task failed" } : null,
+    };
+  },
   decodeSubmit: function (ctx) {
     if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
     const request = object(ctx.body.value, "request body must be an object");

@@ -90,21 +90,44 @@ export const meta = {
     { label: "Upload audio", facts: { requests: 1, action: "upload_audio" } },
     { label: "Download audio", facts: { requests: 1, action: "download_audio" } },
   ],
-  routes: Object.entries(ACTIONS)
-    .map(function ([action, spec]) {
-      return {
-        method: "POST",
-        path: "/am/flow-music/v1/generations" + spec.suffix,
-        type: "submit",
-        action: action,
-        decode: "decodeSubmit",
-        render: "renderSubmitted",
-      };
-    })
-    .concat([{ method: "GET", path: "/am/flow-music/v1/tasks/:task_id", type: "query", render: "renderTask" }]),
+  routes: [
+    { method: "POST", path: "/studio/v1/tasks", type: "submit", models: ["flowmusic-am"], decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
+    { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
+  ],
 };
+
+export const studioCatalog = {
+  models: [
+    {
+      id: "flowmusic-am",
+      display_name: { "en-US": "Flow Music", "zh-CN": "Flow Music 音乐生成" },
+      brand_id: "flowmusic",
+      brand_name: "Flow Music",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      capabilities: Object.keys(ACTIONS),
+      canvas_slots: {
+        input_slots: [
+          { key: "audios", type: "audio", required: false, min_count: 0, max_count: 1, accept: ["audio/*"] },
+        ],
+      },
+      parameters: [
+        { key: "version", type: "enum", default: "", options: ["", "lyria-3.5"], label: { "en-US": "Model Version", "zh-CN": "模型版本" } },
+        { key: "sound_prompt", type: "string", label: { "en-US": "Sound Prompt", "zh-CN": "音乐风格描述" } },
+        { key: "lyrics", type: "string", label: { "en-US": "Lyrics", "zh-CN": "歌词" } },
+        { key: "title", type: "string", label: { "en-US": "Title", "zh-CN": "歌曲标题" } },
+        { key: "length", type: "number", default: 30, min: 1, max: 240, step: 1, label: { "en-US": "Length (seconds)", "zh-CN": "时长（秒）" } },
+        { key: "bpm", type: "number", min: 1, step: 1, label: { "en-US": "BPM", "zh-CN": "节拍速度" } },
+        { key: "strength", type: "number", min: 0, max: 1, step: 0.05, label: { "en-US": "Strength", "zh-CN": "改写强度" } },
+        { key: "seed", type: "string", label: { "en-US": "Seed", "zh-CN": "随机种子" } },
+      ],
+    },
+  ],
+};
+
 const SUBMIT_ACTIONS = new Map();
-for (const route of meta.routes) if (route.type === "submit") SUBMIT_ACTIONS.set(route.path, route.action);
+for (const [action, spec] of Object.entries(ACTIONS)) SUBMIT_ACTIONS.set("/am/flow-music/v1/generations" + spec.suffix, action);
 
 function object(value, field) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(field + " must be an object");
@@ -313,7 +336,94 @@ function publicResult(value, depth = 0) {
   return result;
 }
 
+const STUDIO_FLOW_CAPABILITY_TO_ACTION = {
+  music_generation: "generate",
+  song_generation: "generate",
+  custom_music: "generate",
+  instrumental_music: "generate",
+  audio_generation: "generate",
+  lyrics_generation: "lyrics",
+};
+
 export const native = {
+  decodeStudioSubmit: function (ctx) {
+    if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
+    const envelope = object(ctx.body.value, "request body");
+    const rawCap = text(envelope.capability) || "generate";
+    const action = STUDIO_FLOW_CAPABILITY_TO_ACTION[rawCap] || rawCap;
+    if (!Object.prototype.hasOwnProperty.call(ACTIONS, action)) throw new Error("unsupported Flow Music capability: " + action);
+    const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
+    const inputs = envelope.inputs && typeof envelope.inputs === "object" && !Array.isArray(envelope.inputs) ? envelope.inputs : {};
+    const flat = Object.assign({}, params);
+    delete flat.model;
+    if (action === "generate" && flat.duration !== undefined && flat.length === undefined) {
+      flat.length = flat.duration;
+      delete flat.duration;
+    }
+    if (action === "upload_audio" && !flat.audio_url) {
+      const audioList = Array.isArray(inputs.audios) ? inputs.audios : Array.isArray(inputs.audio) ? inputs.audio : Array.isArray(inputs.media) ? inputs.media : [];
+      const first = audioList.length > 0 ? audioList[0] : null;
+      const url = typeof first === "string" ? text(first) : text(first && first.url);
+      if (url) flat.audio_url = url;
+    }
+    if (text(envelope.prompt)) {
+      if (action === "generate" && !flat.sound_prompt) flat.sound_prompt = envelope.prompt;
+      else if (action === "lyrics" && !flat.prompt) flat.prompt = envelope.prompt;
+      else if (["extend", "replace", "cover"].includes(action) && !flat.instruction) flat.instruction = envelope.prompt;
+    }
+    if (text(envelope.origin_task_id) && !flat.task_id && ACTIONS[action].source) {
+      flat.task_id = text(envelope.origin_task_id);
+    }
+    const body = normalizedRequest(action, flat);
+    const intent = { kind: "submit", model: "flowmusic-am", action: action, requestBody: body };
+    if (ACTIONS[action].source) intent.originTaskIds = [body.task_id];
+    return intent;
+  },
+  renderStudioSubmitted: function (_ctx, task) {
+    return {
+      task_id: (task && task.task_id) || "",
+      status: String((task && task.status) || "SUBMITTED").toUpperCase(),
+      progress: (task && task.progress) || "",
+      artifacts: [],
+      error: null,
+    };
+  },
+  renderStudioTask: function (ctx, task) {
+    const status = String((task && task.status) || "").toUpperCase();
+    const artifacts = [];
+    if (status === "SUCCESS") {
+      const ctxArtifacts = ctx && ctx.artifacts && typeof ctx.artifacts === "object" && !Array.isArray(ctx.artifacts) ? ctx.artifacts : null;
+      if (ctxArtifacts && Object.keys(ctxArtifacts).length > 0) {
+        for (const item of Object.values(ctxArtifacts)) {
+          if (item && text(item.url)) {
+            artifacts.push({
+              key: text(item.key) || "audio-" + artifacts.length,
+              type: text(item.type) || "audio",
+              url: text(item.url),
+              mime_type: text(item.mimeType) || text(item.mime_type) || "audio/mpeg",
+            });
+          }
+        }
+      } else {
+        for (const entry of artifactEntries(task)) {
+          artifacts.push({
+            key: entry.key,
+            type: entry.type,
+            url: entry.url,
+            mime_type: entry.type === "video" ? "video/mp4" : "audio/mpeg",
+          });
+        }
+      }
+    }
+    const reason = text(task && task.fail_reason);
+    return {
+      task_id: (task && task.task_id) || "",
+      status: status,
+      progress: (task && task.progress) || "",
+      artifacts: artifacts,
+      error: status === "FAILURE" || reason ? { code: "task_failed", message: publicMessage(reason) || "Flow Music task failed" } : null,
+    };
+  },
   decodeSubmit: function (ctx) {
     const action = ctx.method === "POST" ? SUBMIT_ACTIONS.get(ctx.path) : undefined;
     if (!action) throw new Error("unsupported Flow Music route");
