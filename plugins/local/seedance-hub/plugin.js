@@ -46,7 +46,7 @@ export const meta = {
   name: "Seedance Hub",
   icon: "Doubao.Color",
   description: { en: "Seedance video generation and owned asset management through the Hub API", zh: "通过 Hub API 生成 Seedance 视频并管理归属素材" },
-  version: "2.3.0",
+  version: "2.3.1",
   author: { name: "Tapcomfy" },
   fetchMode: "per_task",
   models: [...VIDEO_MODELS.keys()],
@@ -75,7 +75,8 @@ const SEEDANCE_20_DURATIONS = [-1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 const SEEDANCE_25_DURATIONS = [-1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30];
 
 export const studioCatalog = {
-  models: Array.from(VIDEO_MODELS.entries()).map(function ([id, resolutions]) {
+  models: Array.from(VIDEO_MODELS.entries()).map(function ([id, spec]) {
+    const resolutions = spec.slice(0, -1);
     const isV25 = id.includes("2-5");
     const durations = isV25 ? SEEDANCE_25_DURATIONS : SEEDANCE_20_DURATIONS;
     const defaultDuration = isV25 ? -1 : 5;

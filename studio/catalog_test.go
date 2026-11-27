@@ -714,6 +714,32 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	seedance25Slots := byID["doubao-seedance-2-5-hub"].CanvasSlots.(map[string]any)["input_slots"].([]any)
 	assert.GreaterOrEqual(t, len(seedance25Slots), 5)
 
+	for _, tc := range []struct {
+		id   string
+		want []any
+	}{
+		{id: "doubao-seedance-2-0-hub", want: []any{"480p", "720p", "1080p", "4k"}},
+		{id: "doubao-seedance-2-5-hub", want: []any{"480p", "720p", "1080p"}},
+		{id: "doubao-seedance-2-0-hx", want: []any{"480p", "720p", "1080p", "4k"}},
+		{id: "doubao-seedance-2-5-hx", want: []any{"480p", "720p", "1080p"}},
+		{id: "doubao-seedance-2-0-sea", want: []any{"480p", "720p", "1080p", "4k"}},
+		{id: "doubao-seedance-2-5-sea", want: []any{"480p", "720p", "1080p"}},
+	} {
+		rm, ok := byID[tc.id].ResolutionMatrix.(map[string]any)
+		require.True(t, ok, tc.id)
+		axes := rm["axes"].(map[string]any)
+		qa := axes["quality_axis"].(map[string]any)
+		assert.Equal(t, tc.want, qa["options"], "%s quality_axis.options must exclude maxDuration", tc.id)
+		var resOptions any
+		for _, p := range byID[tc.id].Parameters {
+			if p.Key == "resolution" {
+				resOptions = p.Options
+				break
+			}
+		}
+		assert.Equal(t, tc.want, resOptions, "%s resolution param options must exclude maxDuration", tc.id)
+	}
+
 	seedAudio := byID["bytedance/doubao-seed-audio-1.0"]
 	seedAudioParamKeys := make([]string, 0, len(seedAudio.Parameters))
 	for _, p := range seedAudio.Parameters {
