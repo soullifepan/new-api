@@ -650,7 +650,7 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 		allModels = append(allModels, p.Meta.Models...)
 		pluginModelCount += len(p.Meta.Models)
 	}
-	assert.Equal(t, 80, pluginModelCount, "expected 80 total models across all 11 migrated plugins")
+	assert.Equal(t, 81, pluginModelCount, "expected 81 total models across all 11 migrated plugins")
 
 	ch := model.Channel{
 		Name:   "all-studio-models",
@@ -669,7 +669,7 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	catalog, err := studio.BuildStudioCatalog(t.Context(), "default", registry)
 	require.NoError(t, err)
 	assert.Equal(t, 1, catalog.SchemaVersion)
-	assert.Len(t, catalog.Models, 87, "expected 80 plugin models + 7 ElevenLabs Go audio models")
+	assert.Len(t, catalog.Models, 88, "expected 81 plugin models + 7 ElevenLabs Go audio models")
 
 	byID := make(map[string]studio.StudioCatalogModel, len(catalog.Models))
 	for _, m := range catalog.Models {
@@ -691,6 +691,21 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	assert.Equal(t, "am-flow-music", byID["flowmusic-am"].PluginKey)
 	assert.Equal(t, "am-video", byID["seedance-2.5-am"].PluginKey)
 	assert.Equal(t, "/am/video/v1/seedance/assets", byID["seedance-2.5-am"].ExtraEndpoints["seedance_assets"])
+	magi2 := byID["magi-2-am"]
+	assert.Equal(t, "am-video", magi2.PluginKey)
+	assert.Equal(t, "MAGI-2", magi2.DisplayName["en-US"])
+	assert.Equal(t, "MAGI-2 视频", magi2.DisplayName["zh-CN"])
+	assert.Equal(t, "sandai", magi2.BrandID)
+	assert.Equal(t, "Sand AI", magi2.BrandName)
+	assert.Equal(t, "video", magi2.Kind)
+	assert.True(t, magi2.IsNew)
+	assert.Equal(t, []string{
+		"text_to_video", "image_to_video_frames", "image_to_video_reference",
+		"video_to_video", "image_audio_to_video", "audio_to_video",
+	}, magi2.Capabilities)
+	assert.Contains(t, magi2.Billing.UsageSchema, "upstream_credits")
+	magi2CapSlots := magi2.CanvasSlots.(map[string]any)["capability_input_slots"].(map[string]any)
+	assert.Len(t, magi2CapSlots, 6)
 	assert.Equal(t, "seedance-hub", byID["doubao-seedance-2-5-hub"].PluginKey)
 	assert.Equal(t, "/seedance-hub/v1/api/asset", byID["doubao-seedance-2-5-hub"].ExtraEndpoints["asset"])
 	assert.NotEmpty(t, byID["doubao-seedance-2-5-hub"].Rules)

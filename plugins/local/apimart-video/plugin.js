@@ -28,6 +28,17 @@ const OMNI12_FIELDS = ["model", "prompt", "duration", "resolution", "aspect_rati
 const MUSE_MODEL = "muse-video-ext-am";
 const KLING_V4_MODEL = "kling-v4-am";
 const KLING_V4_FLASH_MODEL = "kling-v4-flash-am";
+const MAGI2_MODEL = "magi-2-am";
+// APIMart Gold price (one credit = USD 0.1):
+// https://apimart.ai/model/magi-2 (0.8 credits/s, fixed 1080p).
+const MAGI2_CREDITS_PER_SECOND = 0.8;
+const MAGI2_RATIOS = new Set(["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"]);
+const MAGI2_FIELDS = new Set([
+  "model", "prompt", "resolution", "duration", "seconds", "aspect_ratio",
+  "generate_audio", "audio", "omni_reference_task_type", "seed", "nsfw_check",
+  "image_urls", "first_frame_image", "last_frame_image", "image_with_roles",
+  "video_urls", "audio_urls",
+]);
 // APIMart Gold prices verified 2026-11-07 (one credit = USD 0.1):
 // https://apimart.ai/model/kling-4-0-flash
 // Public page resolution_paid_prices (USD): 720P 0.0857144,
@@ -76,6 +87,7 @@ const MODELS = new Map([
   }],
   [KLING_V4_FLASH_MODEL, { upstream: "kling-v4-flash", klingV4: true, klingV4Flash: true, resolutions: ["720p"], seconds: [3, 20, 5] }],
   [KLING_V4_MODEL, { upstream: "kling-v4", klingV4: true, resolutions: ["720p", "1080p"], seconds: [3, 30, 5] }],
+  [MAGI2_MODEL, { upstream: "magi-2", magi2: true, resolutions: ["1080p"], defaultResolution: "1080p", seconds: [4, 30, 5], fields: MAGI2_FIELDS }],
   [MUSE_MODEL, { upstream: "muse-video-ext", muse: true, resolutions: ["720p"], seconds: [10, 10, 10] }],
   ["grok-imagine-1.5-video-am", {
     upstream: "grok-imagine-1.5-video-ext", seconds: [6, 15, 6], resolutions: ["480p", "720p"],
@@ -195,7 +207,7 @@ const WAN3_CREDITS_PER_SECOND = {
 };
 
 function usageSchema(model) {
-  if (model === KLING_V4_MODEL || model === KLING_V4_FLASH_MODEL) return {
+  if (model === KLING_V4_MODEL || model === KLING_V4_FLASH_MODEL || model === MAGI2_MODEL) return {
     upstream_credits: { type: "number", unit: "credit", description: { en: "AM settlement credit unit price", zh: "AM 结算积分单价" } },
   };
   if (model === MUSE_MODEL) return {
@@ -260,6 +272,11 @@ for (const [model, spec] of MODELS) {
         { label: entry[0].toUpperCase() + " · 5s output + 30s input reservation", facts: { upstream_credits: Math.round(entry[1][1] * 35 * 1e8) / 1e8 } },
       ];
     });
+  } else if (model === MAGI2_MODEL) {
+    examples[model] = [
+      { label: "1080P · 5s", facts: { upstream_credits: 4.0 } },
+      { label: "1080P · 10s", facts: { upstream_credits: 8.0 } },
+    ];
   } else if (model === MUSE_MODEL) {
     examples[model] = [{ label: "720P · 10s · audio · estimate", facts: { upstream_credits: MUSE_RESERVATION_CREDITS } }];
   } else if (model === "minimax-h3-am") {
@@ -319,7 +336,7 @@ export const meta = {
   name: "AM Video",
   icon: "text:AV",
   description: { en: "Validated AM asynchronous video generation tasks.", zh: "经过逐模型校验的 AM 异步视频生成任务。" },
-  version: "0.5.19",
+  version: "0.5.20",
   author: { name: "Tapcomfy" },
   fetchMode: "per_task",
   allowedHosts: ["api.apib.ai", "api.apimart.ai", "upload.apimart.ai", "cdn.apimart.ai"],
@@ -375,6 +392,28 @@ const VIDEO_CATALOG_SPECS = {
     extraParams: [
       { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference", "edit", "extend"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
       { key: "audio_setting", type: "enum", default: "", options: ["", "origin", "auto"], label: { "en-US": "Audio Setting", "zh-CN": "音频设置" } },
+    ],
+  },
+  "magi-2-am": {
+    displayName: { "en-US": "MAGI-2", "zh-CN": "MAGI-2 视频" },
+    resolutions: ["1080p"], defaultResolution: "1080p",
+    ratioField: "aspect_ratio", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"],
+    durations: intRange(4, 30), defaultDuration: 5,
+    maxImages: 10, maxVideos: 5, maxAudios: 5, hasFrames: true,
+    capabilities: ["text_to_video", "image_to_video_frames", "image_to_video_reference", "video_to_video", "image_audio_to_video", "audio_to_video"],
+    capabilityInputSlots: {
+      text_to_video: { images: { min: 0, max: 0 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: true } },
+      image_to_video_frames: { images: { min: 1, max: 2 }, videos: { min: 0, max: 0 }, audios: { min: 0, max: 0 }, text: { required: true } },
+      image_to_video_reference: { images: { min: 1, max: 10 }, videos: { min: 0, max: 5 }, audios: { min: 0, max: 5 }, text: { required: true } },
+      video_to_video: { images: { min: 0, max: 10 }, videos: { min: 1, max: 5 }, audios: { min: 0, max: 5 }, text: { required: true } },
+      image_audio_to_video: { images: { min: 1, max: 10 }, videos: { min: 0, max: 5 }, audios: { min: 1, max: 5 }, text: { required: true } },
+      audio_to_video: { images: { min: 0, max: 10 }, videos: { min: 0, max: 5 }, audios: { min: 1, max: 5 }, text: { required: true } },
+    },
+    extraParams: [
+      { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
+      { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
+      { key: "seed", type: "number", default: -1, min: -1, max: 2147483647, step: 1, label: { "en-US": "Seed", "zh-CN": "随机种子" } },
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
     ],
   },
   "muse-video-ext-am": {
@@ -721,6 +760,10 @@ function studioVideoCatalogModel(id) {
     brandId = "muse";
     brandName = "Muse";
     isNew = true;
+  } else if (id === MAGI2_MODEL) {
+    brandId = "sandai";
+    brandName = "Sand AI";
+    isNew = true;
   }
 
   const spec = VIDEO_CATALOG_SPECS[id] || {
@@ -770,7 +813,7 @@ function studioVideoCatalogModel(id) {
   }
   return {
     id: id,
-    display_name: { "en-US": id, "zh-CN": id },
+    display_name: spec.displayName || { "en-US": id, "zh-CN": id },
     brand_id: brandId,
     brand_name: brandName,
     kind: "video",
@@ -1530,11 +1573,98 @@ function museTaskCredits(data) {
   return Math.round((credits === undefined ? cost * 10 : credits) * 1e8) / 1e8;
 }
 
+function normalizeMagi2(model, request) {
+  const spec = MODELS.get(model);
+  for (const field of Object.keys(request)) {
+    if (!spec.fields.has(field)) throw new Error("unsupported field for " + model + ": " + field);
+  }
+  if (request.model !== undefined && request.model !== model) throw new Error("model must be " + model);
+  if (typeof request.prompt !== "string") throw new Error("prompt is required");
+  const prompt = text(request.prompt);
+  if (!prompt) throw new Error("prompt is required");
+  if (prompt.length > 15000) throw new Error("prompt must be at most 15000 characters");
+
+  if (request.duration !== undefined && request.seconds !== undefined && request.duration !== request.seconds) {
+    throw new Error("seconds and duration conflict");
+  }
+  const rawDuration = request.duration === undefined ? (request.seconds === undefined ? 5 : request.seconds) : request.duration;
+  const duration = integer(rawDuration, "duration", 4, 30);
+  const resolution = normalizedResolution(request.resolution, spec);
+
+  const taskType = request.omni_reference_task_type === undefined ? "auto" : text(request.omni_reference_task_type);
+  if (!["auto", "reference"].includes(taskType)) throw new Error("unsupported omni_reference_task_type");
+
+  const firstFrame = request.first_frame_image === undefined ? "" : mediaURL(request.first_frame_image, "first_frame_image", false);
+  const lastFrame = request.last_frame_image === undefined ? "" : mediaURL(request.last_frame_image, "last_frame_image", false);
+  const images = request.image_urls === undefined ? [] : urlArray(request.image_urls, "image_urls", 10);
+  const roles = request.image_with_roles === undefined ? [] : (function () {
+    if (!Array.isArray(request.image_with_roles) || request.image_with_roles.length < 1 || request.image_with_roles.length > 10) {
+      throw new Error("image_with_roles must contain 1 to 10 entries");
+    }
+    return request.image_with_roles.map(function (entry) {
+      object(entry, "image_with_roles entries must be objects");
+      if (!Object.keys(entry).every(function (key) { return key === "url" || key === "role"; })) throw new Error("unsupported image_with_roles field");
+      const role = text(entry.role);
+      if (!["first_frame", "last_frame", "reference_image"].includes(role)) throw new Error("unsupported image role");
+      return { url: mediaURL(entry.url, "image_with_roles.url", false), role: role };
+    });
+  })();
+  const videos = request.video_urls === undefined ? [] : urlArray(request.video_urls, "video_urls", 5);
+  const audios = request.audio_urls === undefined ? [] : urlArray(request.audio_urls, "audio_urls", 5);
+
+  const hasReferenceRole = roles.some(function (entry) { return entry.role === "reference_image"; });
+  const isReference = taskType === "reference" || videos.length > 0 || audios.length > 0 || hasReferenceRole;
+  const isFrames = !isReference && (images.length > 0 || roles.length > 0 || !!firstFrame || !!lastFrame);
+
+  if (isReference) {
+    if (firstFrame || lastFrame || roles.some(function (entry) { return entry.role !== "reference_image"; })) {
+      throw new Error("reference mode images must be reference_image");
+    }
+    if (images.length + roles.length > 10) throw new Error("reference images must contain at most 10 images");
+  } else if (isFrames) {
+    if (images.length > 2) throw new Error("image_urls accepts at most 2 images in first/last-frame mode");
+    const firstCount = (firstFrame ? 1 : 0) + (images.length >= 1 ? 1 : 0) + roles.filter(function (entry) { return entry.role === "first_frame"; }).length;
+    const lastCount = (lastFrame ? 1 : 0) + (images.length >= 2 ? 1 : 0) + roles.filter(function (entry) { return entry.role === "last_frame"; }).length;
+    if (firstCount !== 1 || lastCount > 1) throw new Error("first/last-frame mode requires 1 first frame and at most 1 last frame");
+  }
+
+  const aspectRatio = request.aspect_ratio === undefined ? "16:9" : text(request.aspect_ratio);
+  if (!MAGI2_RATIOS.has(aspectRatio)) throw new Error("unsupported aspect_ratio");
+  if (isFrames && aspectRatio === "21:9") throw new Error("21:9 aspect_ratio is not supported in first/last-frame mode");
+
+  if (request.generate_audio !== undefined && request.audio !== undefined && request.generate_audio !== request.audio) {
+    throw new Error("generate_audio and audio conflict");
+  }
+  const generateAudio = request.generate_audio === undefined
+    ? (request.audio === undefined ? true : boolean(request.audio, "audio"))
+    : boolean(request.generate_audio, "generate_audio");
+
+  const body = {
+    model: model,
+    prompt: prompt,
+    resolution: resolution,
+    duration: duration,
+    generate_audio: generateAudio,
+  };
+  if (aspectRatio !== "auto") body.aspect_ratio = aspectRatio;
+  if (request.omni_reference_task_type !== undefined) body.omni_reference_task_type = taskType;
+  if (request.seed !== undefined && request.seed !== -1) body.seed = integer(request.seed, "seed", 0, 2147483647);
+  if (request.nsfw_check !== undefined) body.nsfw_check = boolean(request.nsfw_check, "nsfw_check");
+  if (firstFrame) body.first_frame_image = firstFrame;
+  if (lastFrame) body.last_frame_image = lastFrame;
+  if (images.length) body.image_urls = images;
+  if (roles.length) body.image_with_roles = roles;
+  if (videos.length) body.video_urls = videos;
+  if (audios.length) body.audio_urls = audios;
+  return body;
+}
+
 function normalize(model, request) {
   object(request, "video generation request must be an object");
   const spec = MODELS.get(model);
   if (!spec) throw new Error("unsupported AM video model");
   if (spec.klingV4) return normalizeKlingV4(model, request, !!spec.klingV4Flash);
+  if (spec.magi2) return normalizeMagi2(model, request);
   if (spec.muse) return normalizeMuse(model, request);
   if (spec.viduQ4) return normalizeViduQ4(model, request);
   if (spec.wan3) return normalizeWan3(model, request);
@@ -1669,7 +1799,7 @@ function artifactKey(index, url) {
 export function buildSubmitRequest(ctx) {
   const request = object(ctx.requestBody, "video generation request is required");
   const publicModel = text(ctx.model || request.model);
-  const spec = MODELS.get(publicModel) || (ctx.upstreamModel === "muse-video-ext" ? MODELS.get(MUSE_MODEL) : ctx.upstreamModel === "kling-v4" ? MODELS.get(KLING_V4_MODEL) : ctx.upstreamModel === "kling-v4-flash" ? MODELS.get(KLING_V4_FLASH_MODEL) : undefined);
+  const spec = MODELS.get(publicModel) || (ctx.upstreamModel === "muse-video-ext" ? MODELS.get(MUSE_MODEL) : ctx.upstreamModel === "kling-v4" ? MODELS.get(KLING_V4_MODEL) : ctx.upstreamModel === "kling-v4-flash" ? MODELS.get(KLING_V4_FLASH_MODEL) : ctx.upstreamModel === "magi-2" ? MODELS.get(MAGI2_MODEL) : undefined);
   if (!spec) throw new Error("unsupported AM video model");
   const upstream = text(ctx.upstreamModel);
   if (upstream && upstream !== publicModel && upstream !== spec.upstream) throw new Error("upstream model does not match the public video model");
@@ -1730,6 +1860,12 @@ export function parseSubmitResponse(ctx, response) {
     if ([200, 202].includes(Number(body.code)) && taskId) return { taskId: taskId, taskData: body };
     return { taskId: "kling-v4-submit-" + (ctx.publicTaskId || utils.uuid()), taskData: {}, immediate: { status: "FAILURE", reason: failure(body, "AM Kling V4 submission has no task ID; investigate before resubmitting") } };
   }
+  if (ctx.model === MAGI2_MODEL || ctx.upstreamModel === "magi-2") {
+    const entry = Array.isArray(body.data) ? body.data[0] : body.data;
+    const taskId = entry && typeof entry === "object" ? text(entry.task_id || entry.id) : "";
+    if ([200, 202].includes(Number(body.code)) && taskId) return { taskId: taskId, taskData: body };
+    return { taskId: "magi-2-submit-" + (ctx.publicTaskId || utils.uuid()), taskData: {}, immediate: { status: "FAILURE", reason: failure(body, "AM MAGI-2 submission has no task ID; investigate before resubmitting") } };
+  }
   if (ctx.model === MUSE_MODEL || ctx.upstreamModel === "muse-video-ext") {
     const entry = Array.isArray(body.data) ? body.data[0] : body.data;
     const taskId = entry && typeof entry === "object" ? text(entry.task_id || entry.id) : "";
@@ -1788,6 +1924,10 @@ export function extractUsage(ctx) {
     const rates = flash ? KLING_V4_FLASH_CREDITS_PER_SECOND : KLING_V4_CREDITS_PER_SECOND[body.resolution];
     const rate = rates[hasVideoInput ? 1 : 0];
     return { upstream_credits: Math.round(billableSeconds * rate * 1e8) / 1e8 };
+  }
+  if (model === MAGI2_MODEL || ctx.upstreamModel === "magi-2") {
+    const body = normalizeMagi2(model, request);
+    return { upstream_credits: Math.round(body.duration * MAGI2_CREDITS_PER_SECOND * 1e8) / 1e8 };
   }
   if (model === MUSE_MODEL || ctx.upstreamModel === "muse-video-ext") {
     normalizeMuse(model, request);
@@ -1869,7 +2009,7 @@ export function extractUsageOnComplete(ctx, result, body) {
   if (result.status !== "SUCCESS") return null;
   const model = String(ctx.model || "");
   const data = object(body.data, "missing AM task data");
-  if (model === KLING_V4_MODEL || ctx.upstreamModel === "kling-v4" || model === KLING_V4_FLASH_MODEL || ctx.upstreamModel === "kling-v4-flash") return { upstream_credits: amTaskCredits(data) };
+  if (model === KLING_V4_MODEL || ctx.upstreamModel === "kling-v4" || model === KLING_V4_FLASH_MODEL || ctx.upstreamModel === "kling-v4-flash" || model === MAGI2_MODEL || ctx.upstreamModel === "magi-2") return { upstream_credits: amTaskCredits(data) };
   if (model === MUSE_MODEL || ctx.upstreamModel === "muse-video-ext") return { upstream_credits: museTaskCredits(data) };
   if (model === H3_CONTEXT_MODEL || model === "minimax-h3-am" || model === "minimax-h3-max-am" || model === H3_REGENERATION_MODEL || model === OMNI12_MODEL || model === OMNI12_EXT_MODEL || model.startsWith("gemini-omni-1.1-flash")) return { upstream_credits: amTaskCredits(data) };
   if (model.startsWith("wan3.0-video")) return { upstream_credits: wan3Cost(data) };
@@ -1890,8 +2030,10 @@ export function parseTaskResult(ctx, body) {
   const muse = ctx.model === MUSE_MODEL || ctx.upstreamModel === "muse-video-ext";
   const omni12 = ctx.model === OMNI12_MODEL || ctx.model === OMNI12_EXT_MODEL;
   const klingV4 = ctx.model === KLING_V4_MODEL || ctx.upstreamModel === "kling-v4" || ctx.model === KLING_V4_FLASH_MODEL || ctx.upstreamModel === "kling-v4-flash";
+  const magi2 = ctx.model === MAGI2_MODEL || ctx.upstreamModel === "magi-2";
   if (omni12 && Number(response.code) !== 200) throw new Error("AM Omni task query temporarily unavailable");
   if (klingV4 && Number(response.code) !== 200) throw new Error("AM Kling V4 task query temporarily unavailable");
+  if (magi2 && Number(response.code) !== 200) throw new Error("AM MAGI-2 task query temporarily unavailable");
   if (muse && Number(response.code) !== 200) throw new Error("AM Muse task query temporarily unavailable");
   if (Number(response.code) !== 200) return { code: Number(response.code) || 0, status: "FAILURE", progress: "100%", reason: failure(response, "AM video task query failed") };
   const data = object(response.data, "AM task response is missing data");
@@ -1914,6 +2056,10 @@ export function parseTaskResult(ctx, body) {
     // publish success until actual settlement facts and video output exist.
     amTaskCredits(data);
     if (!videoURLs({ data: response }).length) throw new Error("AM completed Kling V4 task is missing video output");
+  }
+  if (magi2 && status === "SUCCESS") {
+    amTaskCredits(data);
+    if (!videoURLs({ data: response }).length) throw new Error("AM completed MAGI-2 task is missing video output");
   }
   const value = progress(data.progress);
   return { status: status, progress: status === "SUCCESS" || status === "FAILURE" ? "100%" : value === undefined ? "" : value + "%", reason: status === "FAILURE" ? failure(data, "AM video task failed") : "" };
@@ -1973,6 +2119,29 @@ export const native = {
     const rawImages = Array.isArray(inputs.images) ? inputs.images : Array.isArray(inputs.image) ? inputs.image : [];
     if (rawImages.length > 0 && !flat.image_urls) {
       flat.image_urls = rawImages.map(function (item) { return typeof item === "string" ? item : item && item.url; }).filter(Boolean);
+    }
+    const rawFirstFrame = Array.isArray(inputs.first_frame) ? inputs.first_frame[0] : inputs.first_frame;
+    const firstFrameURL = typeof rawFirstFrame === "string" ? text(rawFirstFrame) : text(rawFirstFrame && rawFirstFrame.url);
+    if (firstFrameURL && !flat.first_frame_image) flat.first_frame_image = firstFrameURL;
+    const rawLastFrame = Array.isArray(inputs.last_frame) ? inputs.last_frame[0] : inputs.last_frame;
+    const lastFrameURL = typeof rawLastFrame === "string" ? text(rawLastFrame) : text(rawLastFrame && rawLastFrame.url);
+    if (lastFrameURL && !flat.last_frame_image) flat.last_frame_image = lastFrameURL;
+    const rawVideos = Array.isArray(inputs.videos) ? inputs.videos : Array.isArray(inputs.video) ? inputs.video : [];
+    if (rawVideos.length > 0 && !flat.video_urls) {
+      flat.video_urls = rawVideos.map(function (item) { return typeof item === "string" ? item : item && item.url; }).filter(Boolean);
+    }
+    const rawAudios = Array.isArray(inputs.audios) ? inputs.audios : Array.isArray(inputs.audio) ? inputs.audio : [];
+    if (rawAudios.length > 0 && !flat.audio_urls) {
+      flat.audio_urls = rawAudios.map(function (item) { return typeof item === "string" ? item : item && item.url; }).filter(Boolean);
+    }
+    const capability = text(envelope.capability);
+    if (model === MAGI2_MODEL && capability === "image_to_video_reference") {
+      const hasImages = (Array.isArray(flat.image_urls) && flat.image_urls.length > 0) || (Array.isArray(flat.image_with_roles) && flat.image_with_roles.length > 0);
+      const hasVideos = Array.isArray(flat.video_urls) && flat.video_urls.length > 0;
+      const hasAudios = Array.isArray(flat.audio_urls) && flat.audio_urls.length > 0;
+      if (hasImages && !hasVideos && !hasAudios && (!flat.omni_reference_task_type || flat.omni_reference_task_type === "auto")) {
+        flat.omni_reference_task_type = "reference";
+      }
     }
     const originID = text(envelope.origin_task_id);
     if (model === H3_CONTEXT_MODEL) {

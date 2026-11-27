@@ -496,3 +496,218 @@ func TestAllLocalPluginsStudioCatalogAndEnvelope(t *testing.T) {
 		assert.Equal(t, "generate", flowRes.(map[string]any)["action"])
 	})
 }
+
+func TestAPIMartMagi2VideoDecodeBillingAndCatalog(t *testing.T) {
+	source, err := os.ReadFile("local/apimart-video/plugin.js")
+	require.NoError(t, err)
+	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
+	require.NoError(t, err)
+	assert.Equal(t, "0.5.20", plugin.Meta.Version)
+	assert.Contains(t, plugin.Meta.Models, "magi-2-am")
+
+	t.Run("decodeStudioSubmit covers text, frames, reference auto-switch, multimodal and validation", func(t *testing.T) {
+		// 1. text_to_video defaults + seconds/audio aliases + seed -1 omitted
+		res, err := plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "magi-2-am",
+				"capability": "text_to_video",
+				"prompt":     "a cinematic drone shot over snowy peaks",
+				"params": map[string]any{
+					"seconds":    10,
+					"audio":      false,
+					"seed":       -1,
+					"nsfw_check": false,
+				},
+			}},
+		})
+		require.NoError(t, err)
+		intent := res.(map[string]any)
+		assert.Equal(t, "magi-2-am", intent["model"])
+		body := intent["requestBody"].(map[string]any)
+		assert.Equal(t, "1080p", body["resolution"])
+		assert.EqualValues(t, 10, body["duration"])
+		assert.Equal(t, "16:9", body["aspect_ratio"])
+		assert.Equal(t, false, body["generate_audio"])
+		assert.Equal(t, false, body["nsfw_check"])
+		assert.NotContains(t, body, "seed")
+		assert.NotContains(t, body, "seconds")
+		assert.NotContains(t, body, "audio")
+
+		// 2. image_to_video_frames: aspect_ratio "auto" omitted; 21:9 rejected in frame mode
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "magi-2-am",
+				"capability": "image_to_video_frames",
+				"prompt":     "smooth transition",
+				"inputs": map[string]any{
+					"first_frame": map[string]any{"url": "https://cdn.example/first.png"},
+					"last_frame":  map[string]any{"url": "https://cdn.example/last.png"},
+				},
+				"params": map[string]any{
+					"aspect_ratio": "auto",
+					"seed":         0,
+				},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "https://cdn.example/first.png", body["first_frame_image"])
+		assert.Equal(t, "https://cdn.example/last.png", body["last_frame_image"])
+		assert.NotContains(t, body, "aspect_ratio")
+		assert.EqualValues(t, 0, body["seed"])
+
+		_, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "magi-2-am",
+				"capability": "image_to_video_frames",
+				"prompt":     "wide frame",
+				"inputs": map[string]any{
+					"images": []any{map[string]any{"url": "https://cdn.example/first.png"}},
+				},
+				"params": map[string]any{"aspect_ratio": "21:9"},
+			}},
+		})
+		require.ErrorContains(t, err, "21:9 aspect_ratio is not supported in first/last-frame mode")
+
+		// 3. image_to_video_reference with images only -> auto-sets omni_reference_task_type = "reference" and permits 21:9
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "magi-2-am",
+				"capability": "image_to_video_reference",
+				"prompt":     "character walking in rain",
+				"inputs": map[string]any{
+					"images": []any{
+						map[string]any{"url": "https://cdn.example/ref1.png"},
+						map[string]any{"url": "https://cdn.example/ref2.png"},
+					},
+				},
+				"params": map[string]any{"aspect_ratio": "21:9"},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "reference", body["omni_reference_task_type"])
+		assert.Equal(t, "21:9", body["aspect_ratio"])
+
+		// 4. video_to_video / audio_to_video multimodal inputs
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "magi-2-am",
+				"capability": "video_to_video",
+				"prompt":     "restyle the scene",
+				"inputs": map[string]any{
+					"videos": []any{map[string]any{"url": "https://cdn.example/clip.mp4"}},
+					"audios": []any{map[string]any{"url": "https://cdn.example/bgm.mp3"}},
+				},
+				"params": map[string]any{"duration": 12},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, []any{"https://cdn.example/clip.mp4"}, body["video_urls"])
+		assert.Equal(t, []any{"https://cdn.example/bgm.mp3"}, body["audio_urls"])
+		assert.EqualValues(t, 12, body["duration"])
+
+		// 5. Validation errors (duration out of range, unsupported resolution, prompt > 15000)
+		_, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model": "magi-2-am", "prompt": "short", "params": map[string]any{"duration": 3},
+			}},
+		})
+		require.ErrorContains(t, err, "duration must be an integer between 4 and 30")
+
+		_, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model": "magi-2-am", "prompt": "wrong res", "params": map[string]any{"resolution": "720p"},
+			}},
+		})
+		require.ErrorContains(t, err, "unsupported resolution")
+
+		_, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model": "magi-2-am", "prompt": strings.Repeat("a", 15001),
+			}},
+		})
+		require.ErrorContains(t, err, "prompt must be at most 15000 characters")
+	})
+
+	t.Run("buildSubmitRequest maps magi-2-am to upstream magi-2", func(t *testing.T) {
+		req, err := plugin.Engine.Call(t.Context(), "buildSubmitRequest", map[string]any{
+			"model":   "magi-2-am",
+			"baseUrl": "https://api.apimart.ai",
+			"apiKey":  "sk-test",
+			"requestBody": map[string]any{
+				"model":  "magi-2-am",
+				"prompt": "ocean waves at dusk",
+			},
+		})
+		require.NoError(t, err)
+		reqMap := req.(map[string]any)
+		assert.Equal(t, "https://api.apimart.ai/v1/videos/generations", reqMap["url"])
+		assert.Equal(t, "magi-2", reqMap["body"].(map[string]any)["model"])
+	})
+
+	t.Run("extractUsage reserves duration * 0.8 and extractUsageOnComplete settles from data.cost", func(t *testing.T) {
+		for _, tc := range []struct {
+			duration int
+			want     float64
+		}{
+			{duration: 5, want: 4.0},
+			{duration: 7, want: 5.6},
+			{duration: 10, want: 8.0},
+			{duration: 30, want: 24.0},
+		} {
+			reservation, err := plugin.Engine.Call(t.Context(), "extractUsage", map[string]any{
+				"model": "magi-2-am",
+				"requestBody": map[string]any{
+					"model":    "magi-2-am",
+					"prompt":   "sunset over mountains",
+					"duration": tc.duration,
+				},
+			})
+			require.NoError(t, err)
+			resMap := reservation.(map[string]any)
+			assert.InDelta(t, tc.want, resMap["upstream_credits"], 1e-8)
+		}
+
+		settled, err := plugin.Engine.Call(t.Context(), "extractUsageOnComplete",
+			map[string]any{"model": "magi-2-am"},
+			map[string]any{"status": "SUCCESS"},
+			map[string]any{"code": 200, "data": map[string]any{"status": "completed", "cost": 0.4}},
+		)
+		require.NoError(t, err)
+		assert.InDelta(t, 4.0, settled.(map[string]any)["upstream_credits"], 1e-8)
+
+		settledBoth, err := plugin.Engine.Call(t.Context(), "extractUsageOnComplete",
+			map[string]any{"model": "magi-2-am"},
+			map[string]any{"status": "SUCCESS"},
+			map[string]any{"code": 200, "data": map[string]any{"status": "completed", "cost": 0.8, "credits_cost": 8.0}},
+		)
+		require.NoError(t, err)
+		assert.InDelta(t, 8.0, settledBoth.(map[string]any)["upstream_credits"], 1e-8)
+	})
+
+	t.Run("studioCatalog exports magi-2-am metadata and capability_input_slots", func(t *testing.T) {
+		exported, err := plugin.Engine.Export(t.Context(), "studioCatalog")
+		require.NoError(t, err)
+		models := exported.(map[string]any)["models"].([]any)
+		var magi2 map[string]any
+		for _, item := range models {
+			m := item.(map[string]any)
+			if m["id"] == "magi-2-am" {
+				magi2 = m
+				break
+			}
+		}
+		require.NotNil(t, magi2, "magi-2-am must be exported in studioCatalog")
+		assert.Equal(t, map[string]any{"en-US": "MAGI-2", "zh-CN": "MAGI-2 视频"}, magi2["display_name"])
+		assert.Equal(t, "sandai", magi2["brand_id"])
+		assert.Equal(t, "Sand AI", magi2["brand_name"])
+		assert.Equal(t, "video", magi2["kind"])
+		assert.Equal(t, true, magi2["is_new"])
+		slots := magi2["canvas_slots"].(map[string]any)["capability_input_slots"].(map[string]any)
+		assert.Len(t, slots, 6)
+		assert.Contains(t, slots, "image_audio_to_video")
+		assert.Contains(t, slots, "audio_to_video")
+	})
+}
