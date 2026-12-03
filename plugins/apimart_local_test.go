@@ -413,6 +413,83 @@ func TestAllLocalPluginsStudioCatalogAndEnvelope(t *testing.T) {
 		require.NoError(t, err)
 		body = res.(map[string]any)["requestBody"].(map[string]any)
 		assert.Equal(t, "https://cdn.example/ref.mp3", body["audio_url"])
+
+		// doubao-seed-audio-1.5/audio-generation: prompt + inputs.audios -> audioUrls
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":  "bytedance/doubao-seed-audio-1.5/audio-generation",
+				"prompt": "雨夜雷声与钢琴",
+				"inputs": map[string]any{
+					"audios": []any{
+						map[string]any{"url": "https://cdn.example/ref1.mp3"},
+						map[string]any{"url": "https://cdn.example/ref2.wav"},
+					},
+				},
+				"params": map[string]any{"outputFormat": "wav", "sampleRate": "44100", "speechRate": 0},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "雨夜雷声与钢琴", body["prompt"])
+		assert.Equal(t, []any{"https://cdn.example/ref1.mp3", "https://cdn.example/ref2.wav"}, body["audioUrls"])
+
+		// doubao-seed-audio-1.5/video-voice-over: inputs.videos[0] -> videoUrl + duration_seconds, inputs.audios -> audioUrls
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":  "bytedance/doubao-seed-audio-1.5/video-voice-over",
+				"prompt": "角色A：你好。",
+				"inputs": map[string]any{
+					"videos": []any{map[string]any{"url": "https://cdn.example/v.mp4", "duration_seconds": 15}},
+					"audios": []any{map[string]any{"url": "https://cdn.example/vref.mp3"}},
+				},
+			}},
+		})
+		require.NoError(t, err)
+		intent = res.(map[string]any)
+		assert.Equal(t, "video_voice_over", intent["action"])
+		body = intent["requestBody"].(map[string]any)
+		assert.Equal(t, "https://cdn.example/v.mp4", body["videoUrl"])
+		assert.Equal(t, []any{"https://cdn.example/vref.mp3"}, body["audioUrls"])
+		assert.EqualValues(t, 15, body["duration_seconds"])
+
+		// doubao-seed-audio-1.5/audio-separation: inputs.audios[0] -> audioUrls + duration_seconds
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":  "bytedance/doubao-seed-audio-1.5/audio-separation",
+				"prompt": "人声、音效、背景音乐",
+				"inputs": map[string]any{
+					"audios": []any{map[string]any{"url": "https://cdn.example/mix.mp3", "duration_seconds": 30}},
+				},
+				"params": map[string]any{"outputFormat": "mp3"},
+			}},
+		})
+		require.NoError(t, err)
+		intent = res.(map[string]any)
+		assert.Equal(t, "stem_separation", intent["action"])
+		body = intent["requestBody"].(map[string]any)
+		assert.Equal(t, []any{"https://cdn.example/mix.mp3"}, body["audioUrls"])
+		assert.EqualValues(t, 30, body["duration_seconds"])
+
+		// doubao-seed-audio-1.5/video-dubbing: ignores prompt, maps inputs.videos[0] -> videoUrl + duration_seconds
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":  "bytedance/doubao-seed-audio-1.5/video-dubbing",
+				"prompt": "should be ignored",
+				"inputs": map[string]any{
+					"videos": []any{map[string]any{"url": "https://cdn.example/src.mp4", "duration_seconds": 45}},
+				},
+				"params": map[string]any{"targetLanguage": "ja", "dialogueEnhancement": "high"},
+			}},
+		})
+		require.NoError(t, err)
+		intent = res.(map[string]any)
+		assert.Equal(t, "dubbing", intent["action"])
+		body = intent["requestBody"].(map[string]any)
+		assert.Equal(t, "https://cdn.example/src.mp4", body["videoUrl"])
+		assert.Equal(t, "ja", body["targetLanguage"])
+		assert.Equal(t, "high", body["dialogueEnhancement"])
+		assert.NotContains(t, body, "prompt")
+		assert.EqualValues(t, 45, body["duration_seconds"])
 	})
 
 	t.Run("rh-tools stem-song accepts plural inputs.audios", func(t *testing.T) {

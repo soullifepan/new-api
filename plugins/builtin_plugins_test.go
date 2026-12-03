@@ -253,6 +253,51 @@ func TestBuiltInRunningHubPluginFixturesAndUsageBounds(t *testing.T) {
 			wantError: true,
 		},
 		{
+			name:  "seed audio 1.5 audio-generation maximum estimated reservation",
+			key:   "rh-audio",
+			model: "bytedance/doubao-seed-audio-1.5/audio-generation",
+			request: map[string]any{
+				"prompt": strings.Repeat("汉", 5000), "speechRate": -50,
+			},
+			wantUsage: 6,
+		},
+		{
+			name:  "seed audio 1.5 video-voice-over maximum duration reservation",
+			key:   "rh-audio",
+			model: "bytedance/doubao-seed-audio-1.5/video-voice-over",
+			request: map[string]any{
+				"prompt": "台词", "videoUrl": "https://media.example/video.mp4", "duration_seconds": 360,
+			},
+			wantUsage: 36,
+		},
+		{
+			name:  "seed audio 1.5 video-voice-over rejects duration above 360s bound",
+			key:   "rh-audio",
+			model: "bytedance/doubao-seed-audio-1.5/video-voice-over",
+			request: map[string]any{
+				"prompt": "台词", "videoUrl": "https://media.example/video.mp4", "duration_seconds": 361,
+			},
+			wantError: true,
+		},
+		{
+			name:  "seed audio 1.5 audio-separation maximum duration reservation",
+			key:   "rh-audio",
+			model: "bytedance/doubao-seed-audio-1.5/audio-separation",
+			request: map[string]any{
+				"prompt": "人声、背景音乐", "audioUrls": []string{"https://media.example/mix.mp3"}, "duration_seconds": 360,
+			},
+			wantUsage: 2.1,
+		},
+		{
+			name:  "seed audio 1.5 video-dubbing maximum duration reservation",
+			key:   "rh-audio",
+			model: "bytedance/doubao-seed-audio-1.5/video-dubbing",
+			request: map[string]any{
+				"videoUrl": "https://media.example/video.mp4", "targetLanguage": "en", "duration_seconds": 360,
+			},
+			wantUsage: 24,
+		},
+		{
 			name:      "mureka v9 song maximum count reservation",
 			key:       "rh-audio",
 			model:     "mureka-ai/mureka-v9",

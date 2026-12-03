@@ -5,6 +5,10 @@ const MINIMAX_TTS_MODEL = "minimax/speech-2.8-hd";
 const MINIMAX_VOICE_CLONE_MODEL = "minimax/voice-clone";
 const DOUBAO_TTS_MODEL = "bytedance/doubao-seed-tts-2.0";
 const DOUBAO_SEED_AUDIO_MODEL = "bytedance/doubao-seed-audio-1.0";
+const DOUBAO_SEED_AUDIO_15_GENERATION_MODEL = "bytedance/doubao-seed-audio-1.5/audio-generation";
+const DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL = "bytedance/doubao-seed-audio-1.5/video-voice-over";
+const DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL = "bytedance/doubao-seed-audio-1.5/audio-separation";
+const DOUBAO_SEED_AUDIO_15_DUBBING_MODEL = "bytedance/doubao-seed-audio-1.5/video-dubbing";
 const MUREKA_MODEL = "mureka-ai/mureka-v9";
 const MUREKA_ENDPOINTS = {
   song: "mureka-ai/mureka-v9/generate-song",
@@ -15,6 +19,21 @@ const LYRICS_ACTION = "lyrics_generation";
 const QWEN_TTS_CNY_PER_10000_BILLED_CHARACTERS = 0.8029;
 const DOUBAO_TTS_CNY_PER_1000_CHARACTERS = 0.24;
 const DOUBAO_SEED_AUDIO_CNY_PER_SECOND = 0.004;
+// RunningHub public SKU pricing (2026-12-03), billed by duration(s) / 60 * CNY/min (max 6 min).
+const DOUBAO_SEED_AUDIO_15_MAX_DURATION_SECONDS = 360;
+const DOUBAO_SEED_AUDIO_15_GENERATION_CNY_PER_MINUTE = 1;
+const DOUBAO_SEED_AUDIO_15_VOICE_OVER_CNY_PER_MINUTE = 6;
+const DOUBAO_SEED_AUDIO_15_SEPARATION_CNY_PER_MINUTE = 0.35;
+const DOUBAO_SEED_AUDIO_15_DUBBING_CNY_PER_MINUTE = 4;
+const DOUBAO_SEED_AUDIO_15_OUTPUT_FORMATS = ["wav", "mp3", "pcm", "ogg_opus"];
+const DOUBAO_SEED_AUDIO_15_SEPARATION_FORMATS = ["wav", "mp3"];
+const DOUBAO_SEED_AUDIO_15_SAMPLE_RATES = ["8000", "16000", "24000", "32000", "44100", "48000"];
+const DOUBAO_SEED_AUDIO_15_DUBBING_LANGUAGES = [
+  "zh", "en", "ja", "ko", "de", "fr", "pt-BR", "th", "id", "vi",
+  "ms", "fil", "it", "ru", "nl", "pl", "tr", "sv", "es-ES", "es-MX",
+  "ar", "pt-PT", "fi", "da", "no", "cs", "hu", "el", "ro", "hi",
+];
+const DOUBAO_SEED_AUDIO_15_DIALOGUE_ENHANCEMENTS = ["off", "low", "medium", "high"];
 const MINIMAX_TTS_CNY_PER_1000_CHARACTERS = 0.62;
 const MINIMAX_VOICE_CLONE_CNY_PER_CALL = 3.12;
 const MINIMAX_VOICE_CLONE_MODELS = ["speech-02-hd", "speech-02-turbo", "speech-2.6-hd", "speech-2.6-turbo"];
@@ -51,6 +70,10 @@ const PROFILES = {
   [MINIMAX_VOICE_CLONE_MODEL]: { endpoint: "rhart-audio/text-to-audio/voice-clone" },
   [DOUBAO_TTS_MODEL]: { endpoint: "bytedance/doubao-seed-tts-2.0" },
   [DOUBAO_SEED_AUDIO_MODEL]: { endpoint: "bytedance/doubao-seed-audio-1.0" },
+  [DOUBAO_SEED_AUDIO_15_GENERATION_MODEL]: { endpoint: "bytedance/doubao-seed-audio-1.5/audio-generation" },
+  [DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL]: { endpoint: "bytedance/doubao-seed-audio-1.5/video-voice-over" },
+  [DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL]: { endpoint: "bytedance/doubao-seed-audio-1.5/audio-separation" },
+  [DOUBAO_SEED_AUDIO_15_DUBBING_MODEL]: { endpoint: "bytedance/doubao-seed-audio-1.5/video-dubbing" },
   // The Mureka endpoint follows the request mode; see buildSubmitRequest.
   [MUREKA_MODEL]: { endpoint: "" },
 };
@@ -71,7 +94,7 @@ export const meta = {
     en: "Audio generation tasks",
     zh: "音频生成任务",
   },
-  version: "0.9.0",
+  version: "0.10.0",
   author: { name: "QuantumNous" },
   baseUrl: "https://www.runninghub.cn",
   models: Object.keys(PROFILES),
@@ -105,6 +128,42 @@ export const meta = {
         { label: "10 seconds · estimate", facts: { upstream_cny: 0.04 } },
         { label: "30 seconds · estimate", facts: { upstream_cny: 0.12 } },
         { label: "60 seconds · estimate", facts: { upstream_cny: 0.24 } },
+      ],
+    },
+    {
+      models: [DOUBAO_SEED_AUDIO_15_GENERATION_MODEL],
+      schema: TTS_USAGE_SCHEMA,
+      examples: [
+        { label: "30 seconds · estimate", facts: { upstream_cny: 0.5 } },
+        { label: "60 seconds · estimate", facts: { upstream_cny: 1 } },
+        { label: "360 seconds · estimate", facts: { upstream_cny: 6 } },
+      ],
+    },
+    {
+      models: [DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL],
+      schema: TTS_USAGE_SCHEMA,
+      examples: [
+        { label: "10 seconds · estimate", facts: { upstream_cny: 1 } },
+        { label: "60 seconds · estimate", facts: { upstream_cny: 6 } },
+        { label: "360 seconds · estimate", facts: { upstream_cny: 36 } },
+      ],
+    },
+    {
+      models: [DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL],
+      schema: TTS_USAGE_SCHEMA,
+      examples: [
+        { label: "60 seconds · estimate", facts: { upstream_cny: 0.35 } },
+        { label: "180 seconds · estimate", facts: { upstream_cny: 1.05 } },
+        { label: "360 seconds · estimate", facts: { upstream_cny: 2.1 } },
+      ],
+    },
+    {
+      models: [DOUBAO_SEED_AUDIO_15_DUBBING_MODEL],
+      schema: TTS_USAGE_SCHEMA,
+      examples: [
+        { label: "15 seconds · estimate", facts: { upstream_cny: 1 } },
+        { label: "60 seconds · estimate", facts: { upstream_cny: 4 } },
+        { label: "360 seconds · estimate", facts: { upstream_cny: 24 } },
       ],
     },
     {
@@ -307,6 +366,162 @@ export const studioCatalog = {
         { key: "reference_start", type: "number", min: 0, step: 0.1, label: { "en-US": "Reference Start (s)", "zh-CN": "参考起始时间（秒）" } },
         { key: "reference_end", type: "number", min: 0, step: 0.1, label: { "en-US": "Reference End (s)", "zh-CN": "参考结束时间（秒）" } },
       ],
+    },
+    {
+      id: DOUBAO_SEED_AUDIO_15_GENERATION_MODEL,
+      display_name: { "en-US": "Doubao Seed Audio 1.5 Generation", "zh-CN": "豆包 Seed Audio 1.5 音频生成" },
+      brand_id: "bytedance",
+      brand_name: "ByteDance",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      is_new: true,
+      capabilities: ["audio_generation"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "audios",
+            field_key: "audioUrls",
+            type: "audio",
+            required: false,
+            min_count: 0,
+            max_count: 6,
+            max_size_mb: 15,
+            max_size_bytes: 15 * 1024 * 1024,
+            formats: ["MP3", "WAV"],
+            accept: ["audio/mpeg", "audio/wav", "audio/*"],
+          },
+          {
+            key: "images",
+            field_key: "imageUrl",
+            type: "image",
+            required: false,
+            min_count: 0,
+            max_count: 1,
+            max_size_mb: 10,
+            max_size_bytes: 10 * 1024 * 1024,
+            formats: ["JPG", "JPEG", "PNG", "WEBP", "BMP", "TIFF", "GIF", "HEIC", "HEIF"],
+            accept: ["image/*"],
+          },
+        ],
+      },
+      parameters: [
+        { key: "outputFormat", type: "enum", default: "wav", options: DOUBAO_SEED_AUDIO_15_OUTPUT_FORMATS, label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+        { key: "sampleRate", type: "enum", default: "44100", options: DOUBAO_SEED_AUDIO_15_SAMPLE_RATES, label: { "en-US": "Sample Rate", "zh-CN": "采样率" } },
+        { key: "speechRate", type: "number", default: 0, min: -50, max: 100, step: 1, label: { "en-US": "Speech Rate", "zh-CN": "语速" } },
+        { key: "loudnessRate", type: "number", default: 0, min: -50, max: 100, step: 1, label: { "en-US": "Loudness Rate", "zh-CN": "音量" } },
+        { key: "pitchRate", type: "number", default: 0, min: -12, max: 12, step: 1, label: { "en-US": "Pitch Rate", "zh-CN": "音调" } },
+      ],
+    },
+    {
+      id: DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL,
+      display_name: { "en-US": "Doubao Seed Audio 1.5 Video Voice-Over", "zh-CN": "豆包 Seed Audio 1.5 视频配音" },
+      brand_id: "bytedance",
+      brand_name: "ByteDance",
+      kind: "audio",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      is_new: true,
+      capabilities: ["video_voice_over", "audio_generation"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "videos",
+            field_key: "videoUrl",
+            type: "video",
+            required: true,
+            min_count: 1,
+            max_count: 1,
+            max_size_mb: 200,
+            max_size_bytes: 200 * 1024 * 1024,
+            formats: ["MP4", "MOV"],
+            accept: ["video/mp4", "video/quicktime", "video/*"],
+          },
+          {
+            key: "audios",
+            field_key: "audioUrls",
+            type: "audio",
+            required: false,
+            min_count: 0,
+            max_count: 6,
+            max_size_mb: 15,
+            max_size_bytes: 15 * 1024 * 1024,
+            formats: ["MP3", "WAV"],
+            accept: ["audio/mpeg", "audio/wav", "audio/*"],
+          },
+        ],
+      },
+      parameters: [
+        { key: "outputFormat", type: "enum", default: "wav", options: DOUBAO_SEED_AUDIO_15_OUTPUT_FORMATS, label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+        { key: "sampleRate", type: "enum", default: "44100", options: DOUBAO_SEED_AUDIO_15_SAMPLE_RATES, label: { "en-US": "Sample Rate", "zh-CN": "采样率" } },
+        { key: "speechRate", type: "number", default: 0, min: -50, max: 100, step: 1, label: { "en-US": "Speech Rate", "zh-CN": "语速" } },
+        { key: "loudnessRate", type: "number", default: 0, min: -50, max: 100, step: 1, label: { "en-US": "Loudness Rate", "zh-CN": "音量" } },
+        { key: "pitchRate", type: "number", default: 0, min: -12, max: 12, step: 1, label: { "en-US": "Pitch Rate", "zh-CN": "音调" } },
+      ],
+    },
+    {
+      id: DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL,
+      display_name: { "en-US": "Doubao Seed Audio 1.5 Stem Separation", "zh-CN": "豆包 Seed Audio 1.5 音频分轨" },
+      brand_id: "bytedance",
+      brand_name: "ByteDance",
+      kind: "tool",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      is_new: true,
+      capabilities: ["stem_separation"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "audios",
+            field_key: "audioUrls",
+            type: "audio",
+            required: true,
+            min_count: 1,
+            max_count: 1,
+            max_size_mb: 90,
+            max_size_bytes: 90 * 1024 * 1024,
+            formats: ["MP3", "WAV"],
+            accept: ["audio/mpeg", "audio/wav", "audio/*"],
+          },
+        ],
+      },
+      parameters: [
+        { key: "outputFormat", type: "enum", default: "wav", options: DOUBAO_SEED_AUDIO_15_SEPARATION_FORMATS, label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+        { key: "sampleRate", type: "enum", default: "44100", options: DOUBAO_SEED_AUDIO_15_SAMPLE_RATES, label: { "en-US": "Sample Rate", "zh-CN": "采样率" } },
+      ],
+    },
+    {
+      id: DOUBAO_SEED_AUDIO_15_DUBBING_MODEL,
+      display_name: { "en-US": "Doubao Seed Audio 1.5 Video Dubbing", "zh-CN": "豆包 Seed Audio 1.5 视频翻配" },
+      brand_id: "bytedance",
+      brand_name: "ByteDance",
+      kind: "tool",
+      protocol: "studio_task_v1",
+      endpoint: "/studio/v1/tasks",
+      is_new: true,
+      capabilities: ["dubbing"],
+      canvas_slots: {
+        input_slots: [
+          {
+            key: "videos",
+            field_key: "videoUrl",
+            type: "video",
+            required: true,
+            min_count: 1,
+            max_count: 1,
+            max_size_mb: 200,
+            max_size_bytes: 200 * 1024 * 1024,
+            formats: ["MP4", "MOV"],
+            accept: ["video/mp4", "video/quicktime", "video/*"],
+          },
+        ],
+      },
+      parameters: [
+        { key: "targetLanguage", type: "enum", required: true, default: "en", options: DOUBAO_SEED_AUDIO_15_DUBBING_LANGUAGES, label: { "en-US": "Target Language", "zh-CN": "目标语言" } },
+        { key: "dialogueEnhancement", type: "enum", default: "off", options: DOUBAO_SEED_AUDIO_15_DIALOGUE_ENHANCEMENTS, label: { "en-US": "Dialogue Enhancement", "zh-CN": "人声增强" } },
+        { key: "customSubtitleUrl", type: "string", label: { "en-US": "Custom Subtitle URL (SRT)", "zh-CN": "自定义字幕地址（SRT）" } },
+      ],
+      rules: [{ when: { capability: "dubbing" }, override_prompt_required: false }],
     },
     {
       id: MUREKA_MODEL,
@@ -603,6 +818,163 @@ function doubaoSeedAudioRequest(value) {
   return output;
 }
 
+function httpsURLArray(value, field, minimum, maximum) {
+  if (!Array.isArray(value)) throw new Error(field + " must be an array of https URLs");
+  if (value.length < minimum || value.length > maximum) {
+    if (minimum === maximum) throw new Error(field + " must contain exactly " + minimum + " URL");
+    throw new Error(field + " must contain between " + minimum + " and " + maximum + " URLs");
+  }
+  return value.map(function (entry) {
+    return httpsURL(entry, field);
+  });
+}
+
+function durationSeconds(value, required) {
+  if (value === undefined) {
+    if (required) {
+      throw new Error("duration_seconds must be a finite number greater than 0 and at most " + DOUBAO_SEED_AUDIO_15_MAX_DURATION_SECONDS);
+    }
+    return undefined;
+  }
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > DOUBAO_SEED_AUDIO_15_MAX_DURATION_SECONDS) {
+    throw new Error("duration_seconds must be a finite number greater than 0 and at most " + DOUBAO_SEED_AUDIO_15_MAX_DURATION_SECONDS);
+  }
+  return value;
+}
+
+function applySeedAudio15AudioParams(request, output, formats) {
+  if (hasOwn(request, "outputFormat")) {
+    output.outputFormat = oneOf(optionalText(request.outputFormat, "outputFormat", 32), "outputFormat", formats);
+  }
+  if (hasOwn(request, "sampleRate")) {
+    output.sampleRate = oneOf(request.sampleRate, "sampleRate", DOUBAO_SEED_AUDIO_15_SAMPLE_RATES);
+  }
+  if (hasOwn(request, "speechRate")) output.speechRate = integer(request.speechRate, "speechRate", -50, 100);
+  if (hasOwn(request, "loudnessRate")) output.loudnessRate = integer(request.loudnessRate, "loudnessRate", -50, 100);
+  if (hasOwn(request, "pitchRate")) output.pitchRate = integer(request.pitchRate, "pitchRate", -12, 12);
+}
+
+function doubaoSeedAudio15GenerationRequest(value) {
+  const request = object(value, "request body must be an object");
+  checkFields(request, DOUBAO_SEED_AUDIO_15_GENERATION_MODEL, [
+    "model",
+    "prompt",
+    "audioUrls",
+    "imageUrl",
+    "outputFormat",
+    "sampleRate",
+    "speechRate",
+    "loudnessRate",
+    "pitchRate",
+    "duration_seconds",
+  ]);
+  const output = { prompt: requiredText(request.prompt, "prompt", 5000) };
+  let hasAudio = false;
+  if (hasOwn(request, "audioUrls")) {
+    const urls = httpsURLArray(request.audioUrls, "audioUrls", 0, 6);
+    if (urls.length > 0) {
+      output.audioUrls = urls;
+      hasAudio = true;
+    }
+  }
+  let hasImage = false;
+  if (hasOwn(request, "imageUrl")) {
+    if (typeof request.imageUrl !== "string") throw new Error("imageUrl must be a string");
+    if (trimmed(request.imageUrl)) {
+      output.imageUrl = httpsURL(request.imageUrl, "imageUrl");
+      hasImage = true;
+    }
+  }
+  if (hasAudio && hasImage) throw new Error("audioUrls and imageUrl cannot be used together");
+  applySeedAudio15AudioParams(request, output, DOUBAO_SEED_AUDIO_15_OUTPUT_FORMATS);
+  const duration = durationSeconds(request.duration_seconds, false);
+  if (duration !== undefined) output.duration_seconds = duration;
+  return output;
+}
+
+function doubaoSeedAudio15VoiceOverRequest(value) {
+  const request = object(value, "request body must be an object");
+  checkFields(request, DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL, [
+    "model",
+    "prompt",
+    "videoUrl",
+    "audioUrls",
+    "outputFormat",
+    "sampleRate",
+    "speechRate",
+    "loudnessRate",
+    "pitchRate",
+    "duration_seconds",
+  ]);
+  const output = {
+    prompt: requiredText(request.prompt, "prompt", 5000),
+    videoUrl: httpsURL(request.videoUrl, "videoUrl"),
+    duration_seconds: durationSeconds(request.duration_seconds, true),
+  };
+  if (hasOwn(request, "audioUrls")) {
+    const urls = httpsURLArray(request.audioUrls, "audioUrls", 0, 6);
+    if (urls.length > 0) output.audioUrls = urls;
+  }
+  applySeedAudio15AudioParams(request, output, DOUBAO_SEED_AUDIO_15_OUTPUT_FORMATS);
+  return output;
+}
+
+function doubaoSeedAudio15SeparationRequest(value) {
+  const request = object(value, "request body must be an object");
+  checkFields(request, DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL, [
+    "model",
+    "prompt",
+    "audioUrls",
+    "outputFormat",
+    "sampleRate",
+    "duration_seconds",
+  ]);
+  const output = {
+    prompt: requiredText(request.prompt, "prompt", 5000),
+    audioUrls: httpsURLArray(request.audioUrls, "audioUrls", 1, 1),
+    duration_seconds: durationSeconds(request.duration_seconds, true),
+  };
+  if (hasOwn(request, "outputFormat")) {
+    output.outputFormat = oneOf(optionalText(request.outputFormat, "outputFormat", 32), "outputFormat", DOUBAO_SEED_AUDIO_15_SEPARATION_FORMATS);
+  }
+  if (hasOwn(request, "sampleRate")) {
+    output.sampleRate = oneOf(request.sampleRate, "sampleRate", DOUBAO_SEED_AUDIO_15_SAMPLE_RATES);
+  }
+  return output;
+}
+
+function doubaoSeedAudio15DubbingRequest(value) {
+  const request = object(value, "request body must be an object");
+  checkFields(request, DOUBAO_SEED_AUDIO_15_DUBBING_MODEL, [
+    "model",
+    "videoUrl",
+    "targetLanguage",
+    "dialogueEnhancement",
+    "customSubtitleUrl",
+    "duration_seconds",
+  ]);
+  const output = {
+    videoUrl: httpsURL(request.videoUrl, "videoUrl"),
+    targetLanguage: oneOf(request.targetLanguage, "targetLanguage", DOUBAO_SEED_AUDIO_15_DUBBING_LANGUAGES),
+    duration_seconds: durationSeconds(request.duration_seconds, true),
+  };
+  if (hasOwn(request, "dialogueEnhancement")) {
+    output.dialogueEnhancement = oneOf(
+      optionalText(request.dialogueEnhancement, "dialogueEnhancement", 32),
+      "dialogueEnhancement",
+      DOUBAO_SEED_AUDIO_15_DIALOGUE_ENHANCEMENTS,
+    );
+  }
+  if (hasOwn(request, "customSubtitleUrl")) {
+    if (typeof request.customSubtitleUrl !== "string") throw new Error("customSubtitleUrl must be a string");
+    if (trimmed(request.customSubtitleUrl)) {
+      if (request.customSubtitleUrl.length > 2000) throw new Error("customSubtitleUrl must be at most 2000 characters");
+      output.customSubtitleUrl = httpsURL(request.customSubtitleUrl, "customSubtitleUrl");
+    }
+  }
+  return output;
+}
+
 function murekaCount(request) {
   if (!hasOwn(request, "n")) return 1;
   const count = typeof request.n === "string" && /^\d{1,2}$/.test(request.n.trim()) ? Number(request.n.trim()) : request.n;
@@ -641,6 +1013,10 @@ function requestForModel(model, value) {
   if (model === MINIMAX_VOICE_CLONE_MODEL) return minimaxVoiceCloneRequest(value);
   if (model === DOUBAO_TTS_MODEL) return doubaoTTSRequest(value);
   if (model === DOUBAO_SEED_AUDIO_MODEL) return doubaoSeedAudioRequest(value);
+  if (model === DOUBAO_SEED_AUDIO_15_GENERATION_MODEL) return doubaoSeedAudio15GenerationRequest(value);
+  if (model === DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL) return doubaoSeedAudio15VoiceOverRequest(value);
+  if (model === DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL) return doubaoSeedAudio15SeparationRequest(value);
+  if (model === DOUBAO_SEED_AUDIO_15_DUBBING_MODEL) return doubaoSeedAudio15DubbingRequest(value);
   if (model === MUREKA_MODEL) return murekaRequest(value);
   throw new Error("unsupported RunningHub audio model");
 }
@@ -754,12 +1130,31 @@ function mimeType(outputType) {
     {
       mp3: "audio/mpeg",
       wav: "audio/wav",
+      pcm: "audio/pcm",
       m4a: "audio/mp4",
       ogg: "audio/ogg",
       ogg_opus: "audio/ogg",
       flac: "audio/flac",
+      mp4: "video/mp4",
+      mov: "video/quicktime",
+      m4v: "video/mp4",
+      webm: "video/webm",
+      srt: "application/x-subrip",
+      vtt: "text/vtt",
+      zip: "application/zip",
     }[outputType] || ""
   );
+}
+
+function artifactDescriptor(outputType, index) {
+  const type = trimmed(outputType).toLowerCase();
+  if (type === "mp4" || type === "mov" || type === "m4v" || type === "webm") {
+    return { key: "video-" + index, type: "video", mimeType: mimeType(type) || "video/mp4" };
+  }
+  if (type === "srt" || type === "vtt" || type === "zip") {
+    return { key: "file-" + index, type: "file", mimeType: mimeType(type) || "application/octet-stream" };
+  }
+  return { key: "audio-" + index, type: "audio", mimeType: mimeType(type) };
 }
 
 function nativeTask(task) {
@@ -798,12 +1193,19 @@ function nativeTask(task) {
 export function buildSubmitRequest(ctx) {
   const model = selectedModel(ctx);
   const body = requestForModel(model, ctx.requestBody);
+  delete body.duration_seconds;
   let endpoint = profileFor(model).endpoint;
   let action = "audio_generation";
   if (model === MUREKA_MODEL) {
     endpoint = MUREKA_ENDPOINTS[body.mode];
     if (body.mode === "lyrics") action = LYRICS_ACTION;
     delete body.mode;
+  } else if (model === DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL) {
+    action = "video_voice_over";
+  } else if (model === DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL) {
+    action = "stem_separation";
+  } else if (model === DOUBAO_SEED_AUDIO_15_DUBBING_MODEL) {
+    action = "dubbing";
   }
   return {
     url: requestURL(ctx.baseUrl, endpoint),
@@ -875,6 +1277,14 @@ export function parseTaskResult(ctx, body) {
   return { status: "UNKNOWN", reason: "unrecognized RunningHub task status: " + status };
 }
 
+function seedAudio15RatePerMinute(model) {
+  if (model === DOUBAO_SEED_AUDIO_15_GENERATION_MODEL) return DOUBAO_SEED_AUDIO_15_GENERATION_CNY_PER_MINUTE;
+  if (model === DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL) return DOUBAO_SEED_AUDIO_15_VOICE_OVER_CNY_PER_MINUTE;
+  if (model === DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL) return DOUBAO_SEED_AUDIO_15_SEPARATION_CNY_PER_MINUTE;
+  if (model === DOUBAO_SEED_AUDIO_15_DUBBING_MODEL) return DOUBAO_SEED_AUDIO_15_DUBBING_CNY_PER_MINUTE;
+  return 0;
+}
+
 export function extractUsage(ctx) {
   if (ctx.usagePurpose === "billing_ratios") return null;
   const model = selectedModel(ctx);
@@ -887,6 +1297,16 @@ export function extractUsage(ctx) {
     const speedFactor = 1 + request.speech_rate / 100;
     const seconds = Math.max(5, Math.ceil(chars / (2 * speedFactor)));
     estimate = seconds * DOUBAO_SEED_AUDIO_CNY_PER_SECOND;
+  } else if (model === DOUBAO_SEED_AUDIO_15_GENERATION_MODEL) {
+    let seconds = request.duration_seconds;
+    if (seconds === undefined) {
+      const chars = Array.from(request.prompt).length;
+      const speedFactor = 1 + (request.speechRate || 0) / 100;
+      seconds = Math.min(DOUBAO_SEED_AUDIO_15_MAX_DURATION_SECONDS, Math.max(5, Math.ceil(chars / (2 * speedFactor))));
+    }
+    estimate = (seconds / 60) * DOUBAO_SEED_AUDIO_15_GENERATION_CNY_PER_MINUTE;
+  } else if (seedAudio15RatePerMinute(model) > 0) {
+    estimate = (request.duration_seconds / 60) * seedAudio15RatePerMinute(model);
   } else if (model === MUREKA_MODEL) {
     estimate = request.mode === "lyrics" ? MUREKA_LYRICS_CNY_PER_CALL : request.n * MUREKA_V9_CNY_PER_SONG;
   } else {
@@ -900,7 +1320,7 @@ export function extractUsage(ctx) {
 
 export function extractUsageOnComplete(task, result, body) {
   const model = trimmed(task && (task.upstreamModel || task.model));
-  if ([QWEN_MODEL, DOUBAO_TTS_MODEL, DOUBAO_SEED_AUDIO_MODEL, MINIMAX_TTS_MODEL, MINIMAX_VOICE_CLONE_MODEL, MUREKA_MODEL].includes(model)) {
+  if (hasOwn(PROFILES, model)) {
     const status = String((result && result.status) || "").toUpperCase();
     if (["FAILURE", "CANCEL", "CANCELLED", "CANCELED"].includes(status)) return { upstream_cny: 0 };
     if (status !== "SUCCESS") return null;
@@ -915,8 +1335,9 @@ export function extractUsageOnComplete(task, result, body) {
       ["consumeMoney", "thirdPartyConsumeMoney", "consumeCoins"].every(function (field) {
         return usage[field] === undefined || usage[field] === null;
       });
+    const seed15Rate = seedAudio15RatePerMinute(model);
     if (
-      model !== DOUBAO_SEED_AUDIO_MODEL ||
+      (model !== DOUBAO_SEED_AUDIO_MODEL && seed15Rate === 0) ||
       !amountsMissing ||
       typeof seconds !== "string" ||
       !/^\d+(?:\.\d+)?$/.test(seconds)
@@ -924,8 +1345,10 @@ export function extractUsageOnComplete(task, result, body) {
       return null;
     }
     const value = Number(seconds);
-    if (!Number.isFinite(value) || value <= 0 || value > 3600) return null;
-    return { upstream_cny: Number((value * DOUBAO_SEED_AUDIO_CNY_PER_SECOND).toFixed(6)) };
+    const maxSeconds = seed15Rate > 0 ? DOUBAO_SEED_AUDIO_15_MAX_DURATION_SECONDS : 3600;
+    if (!Number.isFinite(value) || value <= 0 || value > maxSeconds) return null;
+    const fallbackCNY = seed15Rate > 0 ? (value / 60) * seed15Rate : value * DOUBAO_SEED_AUDIO_CNY_PER_SECOND;
+    return { upstream_cny: Number(fallbackCNY.toFixed(6)) };
   }
   return null;
 }
@@ -933,16 +1356,16 @@ export function extractUsageOnComplete(task, result, body) {
 export function listArtifacts(task) {
   if (String((task && task.status) || "").toUpperCase() !== "SUCCESS") return [];
   return audioEntries(task.data).map(function (entry, index) {
-    const artifact = { key: "audio-" + index, type: "audio" };
-    const type = mimeType(entry.outputType);
-    if (type) artifact.mimeType = type;
+    const desc = artifactDescriptor(entry.outputType, index);
+    const artifact = { key: desc.key, type: desc.type };
+    if (desc.mimeType) artifact.mimeType = desc.mimeType;
     return artifact;
   });
 }
 
 export function buildContentRequest(ctx) {
   if (String((ctx && ctx.status) || "").toUpperCase() !== "SUCCESS") throw new Error("artifact_not_found");
-  const index = /^audio-(\d+)$/.exec(String(ctx.artifactKey || ""));
+  const index = /^(?:audio|video|file)-(\d+)$/.exec(String(ctx.artifactKey || ""));
   if (!index) throw new Error("artifact_not_found");
   const entry = audioEntries(ctx.data)[Number(index[1])];
   if (!entry) throw new Error("artifact_not_found");
@@ -967,11 +1390,12 @@ function studioAudioArtifacts(ctx, data) {
     if (mapped.length > 0) return mapped;
   }
   return audioEntries(data).map(function (entry, index) {
+    const desc = artifactDescriptor(entry.outputType, index);
     return {
-      key: "audio-" + index,
-      type: "audio",
+      key: desc.key,
+      type: desc.type,
       url: entry.url,
-      mime_type: mimeType(entry.outputType) || "audio/mpeg",
+      mime_type: desc.mimeType || "audio/mpeg",
     };
   });
 }
@@ -1000,6 +1424,24 @@ const MUREKA_STUDIO_CAPABILITY_TO_MODE = {
   lyrics: "lyrics",
 };
 
+function actionForModel(model, requestBody) {
+  if (model === MUREKA_MODEL && requestBody.mode === "lyrics") return LYRICS_ACTION;
+  if (model === DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL) return "video_voice_over";
+  if (model === DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL) return "stem_separation";
+  if (model === DOUBAO_SEED_AUDIO_15_DUBBING_MODEL) return "dubbing";
+  return "audio_generation";
+}
+
+function inputURLList(items) {
+  if (!Array.isArray(items)) return [];
+  const urls = [];
+  for (const item of items) {
+    const url = typeof item === "string" ? trimmed(item) : trimmed(item && item.url);
+    if (url) urls.push(url);
+  }
+  return urls;
+}
+
 export const native = {
   decodeSubmit: function (ctx) {
     if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
@@ -1007,8 +1449,7 @@ export const native = {
     const model = trimmed(body.model);
     profileFor(model);
     const requestBody = requestForModel(model, body);
-    const action = model === MUREKA_MODEL && requestBody.mode === "lyrics" ? LYRICS_ACTION : "audio_generation";
-    return { kind: "submit", model: model, action: action, requestBody: requestBody };
+    return { kind: "submit", model: model, action: actionForModel(model, requestBody), requestBody: requestBody };
   },
   decodeStudioSubmit: function (ctx) {
     if (!ctx.body || ctx.body.kind !== "json") throw new Error("JSON body required");
@@ -1025,7 +1466,15 @@ export const native = {
     const prompt = trimmed(envelope.prompt);
     if (prompt) {
       if (model === DOUBAO_SEED_AUDIO_MODEL && !hasOwn(flat, "text_prompt")) flat.text_prompt = prompt;
-      else if (model === MUREKA_MODEL) {
+      else if (
+        model === DOUBAO_SEED_AUDIO_15_GENERATION_MODEL ||
+        model === DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL ||
+        model === DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL
+      ) {
+        if (!hasOwn(flat, "prompt")) flat.prompt = prompt;
+      } else if (model === DOUBAO_SEED_AUDIO_15_DUBBING_MODEL) {
+        // video-dubbing does not accept prompt.
+      } else if (model === MUREKA_MODEL) {
         if (flat.mode === "song" && !hasOwn(flat, "lyrics") && !hasOwn(flat, "prompt")) flat.prompt = prompt;
         else if (!hasOwn(flat, "prompt")) flat.prompt = prompt;
       } else if (!hasOwn(flat, "text")) {
@@ -1039,8 +1488,20 @@ export const native = {
         : Array.isArray(inputs.media)
           ? inputs.media
           : [];
+    const videoList = Array.isArray(inputs.videos)
+      ? inputs.videos
+      : Array.isArray(inputs.video)
+        ? inputs.video
+        : Array.isArray(inputs.media)
+          ? inputs.media
+          : [];
+    const imageList = Array.isArray(inputs.images) ? inputs.images : Array.isArray(inputs.image) ? inputs.image : [];
     const audio = audioList.length > 0 ? audioList[0] : null;
     const audioURL = typeof audio === "string" ? trimmed(audio) : trimmed(audio && audio.url);
+    const video = videoList.length > 0 ? videoList[0] : null;
+    const videoURL = typeof video === "string" ? trimmed(video) : trimmed(video && video.url);
+    const image = imageList.length > 0 ? imageList[0] : null;
+    const imageURL = typeof image === "string" ? trimmed(image) : trimmed(image && image.url);
     if (model === MINIMAX_VOICE_CLONE_MODEL && audioURL && !hasOwn(flat, "audio_url")) {
       flat.audio_url = audioURL;
     }
@@ -1049,16 +1510,40 @@ export const native = {
       if (audioURL && !hasOwn(flat, "audio_url") && !hasOwn(flat, "speaker")) {
         flat.audio_url = audioURL;
       }
-      const imageList = Array.isArray(inputs.images) ? inputs.images : Array.isArray(inputs.image) ? inputs.image : [];
-      const image = imageList.length > 0 ? imageList[0] : null;
-      const imageURL = typeof image === "string" ? trimmed(image) : trimmed(image && image.url);
       if (imageURL && !hasOwn(flat, "image_url") && !hasOwn(flat, "audio_url") && !hasOwn(flat, "speaker")) {
         flat.image_url = imageURL;
       }
     }
+    if (model === DOUBAO_SEED_AUDIO_15_GENERATION_MODEL) {
+      const refAudioList = Array.isArray(inputs.audios) ? inputs.audios : Array.isArray(inputs.audio) ? inputs.audio : [];
+      const refAudioURLs = inputURLList(refAudioList);
+      if (refAudioURLs.length > 0 && !hasOwn(flat, "audioUrls")) flat.audioUrls = refAudioURLs;
+      if (imageURL && !hasOwn(flat, "imageUrl")) flat.imageUrl = imageURL;
+    }
+    if (model === DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL) {
+      if (videoURL && !hasOwn(flat, "videoUrl")) flat.videoUrl = videoURL;
+      if (video && typeof video === "object" && video.duration_seconds !== undefined && !hasOwn(flat, "duration_seconds")) {
+        flat.duration_seconds = video.duration_seconds;
+      }
+      const refAudioList = Array.isArray(inputs.audios) ? inputs.audios : Array.isArray(inputs.audio) ? inputs.audio : [];
+      const refAudioURLs = inputURLList(refAudioList);
+      if (refAudioURLs.length > 0 && !hasOwn(flat, "audioUrls")) flat.audioUrls = refAudioURLs;
+    }
+    if (model === DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL) {
+      const sepAudioURLs = inputURLList(audioList);
+      if (sepAudioURLs.length > 0 && !hasOwn(flat, "audioUrls")) flat.audioUrls = sepAudioURLs;
+      if (audio && typeof audio === "object" && audio.duration_seconds !== undefined && !hasOwn(flat, "duration_seconds")) {
+        flat.duration_seconds = audio.duration_seconds;
+      }
+    }
+    if (model === DOUBAO_SEED_AUDIO_15_DUBBING_MODEL) {
+      if (videoURL && !hasOwn(flat, "videoUrl")) flat.videoUrl = videoURL;
+      if (video && typeof video === "object" && video.duration_seconds !== undefined && !hasOwn(flat, "duration_seconds")) {
+        flat.duration_seconds = video.duration_seconds;
+      }
+    }
     const requestBody = requestForModel(model, flat);
-    const action = model === MUREKA_MODEL && requestBody.mode === "lyrics" ? LYRICS_ACTION : "audio_generation";
-    return { kind: "submit", model: model, action: action, requestBody: requestBody };
+    return { kind: "submit", model: model, action: actionForModel(model, requestBody), requestBody: requestBody };
   },
   renderSubmitted: function (_ctx, task) {
     return { task_id: task.task_id || "", status: task.status || "SUBMITTED" };

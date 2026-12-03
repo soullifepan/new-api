@@ -2609,6 +2609,138 @@
       "hook": "extractUsageOnComplete",
       "args": [{"model":"minimax/voice-clone"},{"status":"SUCCESS"},{"taskId":"rh-clone-1","status":"SUCCESS","usage":{"consumeMoney":"3.12"}}],
       "expected": {"upstream_cny":3.12}
+    },
+    {
+      "name": "constructs Doubao Seed Audio 1.5 audio-generation request and strips duration_seconds",
+      "hook": "buildSubmitRequest",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-generation","upstreamModel":"bytedance/doubao-seed-audio-1.5/audio-generation","baseUrl":"https://www.runninghub.cn","apiKey":"fixture-channel-key","requestBody":{"prompt":"雨夜街道，远处传来雷声与轻柔钢琴声","audioUrls":["https://media.example/voice1.mp3","https://media.example/voice2.wav"],"outputFormat":"wav","sampleRate":"44100","speechRate":0,"loudnessRate":0,"pitchRate":0,"duration_seconds":30}}],
+      "expected": {"url":"https://www.runninghub.cn/openapi/v2/bytedance/doubao-seed-audio-1.5/audio-generation","method":"POST","headers":{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer fixture-channel-key"},"body":{"prompt":"雨夜街道，远处传来雷声与轻柔钢琴声","audioUrls":["https://media.example/voice1.mp3","https://media.example/voice2.wav"],"outputFormat":"wav","sampleRate":"44100","speechRate":0,"loudnessRate":0,"pitchRate":0},"action":"audio_generation"}
+    },
+    {
+      "name": "rejects Doubao Seed Audio 1.5 audio-generation when both audioUrls and imageUrl are provided",
+      "hook": "native",
+      "member": "decodeStudioSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"bytedance/doubao-seed-audio-1.5/audio-generation","prompt":"配音","inputs":{"audios":[{"url":"https://media.example/ref.mp3"}],"images":[{"url":"https://media.example/ref.png"}]}}}}],
+      "expectedError": "audioUrls and imageUrl cannot be used together"
+    },
+    {
+      "name": "rejects Doubao Seed Audio 1.5 audio-generation with more than 6 audioUrls",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"bytedance/doubao-seed-audio-1.5/audio-generation","prompt":"配音","audioUrls":["https://media.example/1.mp3","https://media.example/2.mp3","https://media.example/3.mp3","https://media.example/4.mp3","https://media.example/5.mp3","https://media.example/6.mp3","https://media.example/7.mp3"]}}}],
+      "expectedError": "audioUrls must contain between 0 and 6 URLs"
+    },
+    {
+      "name": "reserves Doubao Seed Audio 1.5 audio-generation estimate from duration_seconds",
+      "hook": "extractUsage",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-generation","requestBody":{"prompt":"雨夜","duration_seconds":30},"usagePurpose":"facts"}],
+      "expected": {"upstream_cny":0.5}
+    },
+    {
+      "name": "reserves Doubao Seed Audio 1.5 audio-generation estimate from prompt when duration_seconds is omitted",
+      "hook": "extractUsage",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-generation","requestBody":{"prompt":"雨夜街道"},"usagePurpose":"facts"}],
+      "expected": {"upstream_cny":0.083333}
+    },
+    {
+      "name": "settles Doubao Seed Audio 1.5 audio-generation from RunningHub consumeMoney",
+      "hook": "extractUsageOnComplete",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-generation"},{"status":"SUCCESS"},{"taskId":"rh-sa15-gen-1","status":"SUCCESS","usage":{"consumeMoney":"0.75"}}],
+      "expected": {"upstream_cny":0.75}
+    },
+    {
+      "name": "settles Doubao Seed Audio 1.5 audio-generation from billingSeconds fallback when amounts are null",
+      "hook": "extractUsageOnComplete",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-generation"},{"status":"SUCCESS"},{"taskId":"rh-sa15-gen-2","status":"SUCCESS","usage":{"consumeMoney":null,"thirdPartyConsumeMoney":null,"consumeCoins":null,"billingSeconds":"45"}}],
+      "expected": {"upstream_cny":0.75}
+    },
+    {
+      "name": "retains reservation for Doubao Seed Audio 1.5 when completion usage is absent",
+      "hook": "extractUsageOnComplete",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-generation"},{"status":"SUCCESS"},{"taskId":"rh-sa15-gen-3","status":"SUCCESS","usage":{"consumeMoney":null,"thirdPartyConsumeMoney":null,"consumeCoins":null}}],
+      "expected": null
+    },
+    {
+      "name": "refunds Doubao Seed Audio 1.5 on failure",
+      "hook": "extractUsageOnComplete",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/video-voice-over"},{"status":"FAILURE"},{"taskId":"rh-sa15-vo-fail","status":"FAILED","errorMessage":"bad video"}],
+      "expected": {"upstream_cny":0}
+    },
+    {
+      "name": "constructs Doubao Seed Audio 1.5 video-voice-over request and strips duration_seconds",
+      "hook": "buildSubmitRequest",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/video-voice-over","upstreamModel":"bytedance/doubao-seed-audio-1.5/video-voice-over","baseUrl":"https://www.runninghub.cn","apiKey":"fixture-channel-key","requestBody":{"prompt":"角色A：欢迎来到海边。","videoUrl":"https://media.example/clip.mp4","audioUrls":["https://media.example/voice.wav"],"outputFormat":"mp3","sampleRate":"48000","speechRate":10,"loudnessRate":0,"pitchRate":-2,"duration_seconds":60}}],
+      "expected": {"url":"https://www.runninghub.cn/openapi/v2/bytedance/doubao-seed-audio-1.5/video-voice-over","method":"POST","headers":{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer fixture-channel-key"},"body":{"prompt":"角色A：欢迎来到海边。","videoUrl":"https://media.example/clip.mp4","audioUrls":["https://media.example/voice.wav"],"outputFormat":"mp3","sampleRate":"48000","speechRate":10,"loudnessRate":0,"pitchRate":-2},"action":"video_voice_over"}
+    },
+    {
+      "name": "reserves Doubao Seed Audio 1.5 video-voice-over estimate",
+      "hook": "extractUsage",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/video-voice-over","requestBody":{"prompt":"台词","videoUrl":"https://media.example/clip.mp4","duration_seconds":60},"usagePurpose":"facts"}],
+      "expected": {"upstream_cny":6}
+    },
+    {
+      "name": "rejects Doubao Seed Audio 1.5 video-voice-over without duration_seconds",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"bytedance/doubao-seed-audio-1.5/video-voice-over","prompt":"台词","videoUrl":"https://media.example/clip.mp4"}}}],
+      "expectedError": "duration_seconds must be a finite number greater than 0 and at most 360"
+    },
+    {
+      "name": "constructs Doubao Seed Audio 1.5 audio-separation request and strips duration_seconds",
+      "hook": "buildSubmitRequest",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-separation","upstreamModel":"bytedance/doubao-seed-audio-1.5/audio-separation","baseUrl":"https://www.runninghub.cn","apiKey":"fixture-channel-key","requestBody":{"prompt":"拆出人声、音效、背景音乐","audioUrls":["https://media.example/mix.mp3"],"outputFormat":"mp3","sampleRate":"44100","duration_seconds":60}}],
+      "expected": {"url":"https://www.runninghub.cn/openapi/v2/bytedance/doubao-seed-audio-1.5/audio-separation","method":"POST","headers":{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer fixture-channel-key"},"body":{"prompt":"拆出人声、音效、背景音乐","audioUrls":["https://media.example/mix.mp3"],"outputFormat":"mp3","sampleRate":"44100"},"action":"stem_separation"}
+    },
+    {
+      "name": "rejects Doubao Seed Audio 1.5 audio-separation with more than 1 audioUrl",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"bytedance/doubao-seed-audio-1.5/audio-separation","prompt":"人声","audioUrls":["https://media.example/a.mp3","https://media.example/b.mp3"],"duration_seconds":30}}}],
+      "expectedError": "audioUrls must contain exactly 1 URL"
+    },
+    {
+      "name": "rejects Doubao Seed Audio 1.5 audio-separation with unsupported pcm format",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"bytedance/doubao-seed-audio-1.5/audio-separation","prompt":"人声","audioUrls":["https://media.example/a.mp3"],"outputFormat":"pcm","duration_seconds":30}}}],
+      "expectedError": "outputFormat must be one of wav, mp3"
+    },
+    {
+      "name": "reserves Doubao Seed Audio 1.5 audio-separation estimate",
+      "hook": "extractUsage",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-separation","requestBody":{"prompt":"人声、背景音乐","audioUrls":["https://media.example/a.mp3"],"duration_seconds":60},"usagePurpose":"facts"}],
+      "expected": {"upstream_cny":0.35}
+    },
+    {
+      "name": "constructs Doubao Seed Audio 1.5 video-dubbing request and strips duration_seconds",
+      "hook": "buildSubmitRequest",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/video-dubbing","upstreamModel":"bytedance/doubao-seed-audio-1.5/video-dubbing","baseUrl":"https://www.runninghub.cn","apiKey":"fixture-channel-key","requestBody":{"videoUrl":"https://media.example/source.mp4","targetLanguage":"ja","dialogueEnhancement":"medium","customSubtitleUrl":"https://media.example/sub.srt","duration_seconds":60}}],
+      "expected": {"url":"https://www.runninghub.cn/openapi/v2/bytedance/doubao-seed-audio-1.5/video-dubbing","method":"POST","headers":{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer fixture-channel-key"},"body":{"videoUrl":"https://media.example/source.mp4","targetLanguage":"ja","dialogueEnhancement":"medium","customSubtitleUrl":"https://media.example/sub.srt"},"action":"dubbing"}
+    },
+    {
+      "name": "rejects Doubao Seed Audio 1.5 video-dubbing with unsupported targetLanguage",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"bytedance/doubao-seed-audio-1.5/video-dubbing","videoUrl":"https://media.example/source.mp4","targetLanguage":"xx","duration_seconds":60}}}],
+      "expectedError": "targetLanguage must be one of"
+    },
+    {
+      "name": "reserves Doubao Seed Audio 1.5 video-dubbing estimate",
+      "hook": "extractUsage",
+      "args": [{"model":"bytedance/doubao-seed-audio-1.5/video-dubbing","requestBody":{"videoUrl":"https://media.example/source.mp4","targetLanguage":"en","duration_seconds":60},"usagePurpose":"facts"}],
+      "expected": {"upstream_cny":4}
+    },
+    {
+      "name": "lists video and subtitle artifacts for Doubao Seed Audio 1.5 video-dubbing",
+      "hook": "listArtifacts",
+      "args": [{"status":"SUCCESS","data":{"results":[{"url":"https://cdn.example/dubbed.mp4","outputType":"mp4"},{"url":"https://cdn.example/dubbed.srt","outputType":"srt"}]}}],
+      "expected": [{"key":"video-0","type":"video","mimeType":"video/mp4"},{"key":"file-1","type":"file","mimeType":"application/x-subrip"}]
+    },
+    {
+      "name": "builds content request for video-0 artifact",
+      "hook": "buildContentRequest",
+      "args": [{"status":"SUCCESS","artifactKey":"video-0","data":{"results":[{"url":"https://cdn.example/dubbed.mp4","outputType":"mp4"}]},"clientRequest":{"method":"GET"}}],
+      "expected": {"url":"https://cdn.example/dubbed.mp4","method":"GET","credentialless":true}
     }
   ]
 }

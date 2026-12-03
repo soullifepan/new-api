@@ -650,7 +650,7 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 		allModels = append(allModels, p.Meta.Models...)
 		pluginModelCount += len(p.Meta.Models)
 	}
-	assert.Equal(t, 81, pluginModelCount, "expected 81 total models across all 11 migrated plugins")
+	assert.Equal(t, 85, pluginModelCount, "expected 85 total models across all 11 migrated plugins")
 
 	ch := model.Channel{
 		Name:   "all-studio-models",
@@ -669,7 +669,7 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	catalog, err := studio.BuildStudioCatalog(t.Context(), "default", registry)
 	require.NoError(t, err)
 	assert.Equal(t, 1, catalog.SchemaVersion)
-	assert.Len(t, catalog.Models, 88, "expected 81 plugin models + 7 ElevenLabs Go audio models")
+	assert.Len(t, catalog.Models, 92, "expected 85 plugin models + 7 ElevenLabs Go audio models")
 
 	byID := make(map[string]studio.StudioCatalogModel, len(catalog.Models))
 	for _, m := range catalog.Models {
@@ -765,6 +765,27 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	assert.Contains(t, seedAudioParamKeys, "pitch_rate")
 	assert.Contains(t, seedAudioParamKeys, "reference_start")
 	assert.Contains(t, seedAudioParamKeys, "reference_end")
+
+	for _, tc := range []struct {
+		id   string
+		kind string
+		caps []string
+	}{
+		{id: "bytedance/doubao-seed-audio-1.5/audio-generation", kind: "audio", caps: []string{"audio_generation"}},
+		{id: "bytedance/doubao-seed-audio-1.5/video-voice-over", kind: "audio", caps: []string{"video_voice_over", "audio_generation"}},
+		{id: "bytedance/doubao-seed-audio-1.5/audio-separation", kind: "tool", caps: []string{"stem_separation"}},
+		{id: "bytedance/doubao-seed-audio-1.5/video-dubbing", kind: "tool", caps: []string{"dubbing"}},
+	} {
+		m, ok := byID[tc.id]
+		require.True(t, ok, tc.id)
+		assert.Equal(t, "rh-audio", m.PluginKey, tc.id)
+		assert.Equal(t, "bytedance", m.BrandID, tc.id)
+		assert.Equal(t, tc.kind, m.Kind, tc.id)
+		assert.Equal(t, tc.caps, m.Capabilities, tc.id)
+		assert.True(t, m.IsNew, tc.id)
+		assert.Contains(t, m.Billing.UsageSchema, "upstream_cny", tc.id)
+	}
+	assert.NotEmpty(t, byID["bytedance/doubao-seed-audio-1.5/video-dubbing"].Rules)
 
 	ttsV4 := byID["eleven_v4"]
 	require.NotEmpty(t, ttsV4.Parameters)
