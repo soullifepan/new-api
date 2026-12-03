@@ -2706,6 +2706,20 @@
       "expectedError": "outputFormat must be one of wav, mp3"
     },
     {
+      "name": "decodes Studio audio-separation request with prompt in params",
+      "hook": "native",
+      "member": "decodeStudioSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"bytedance/doubao-seed-audio-1.5/audio-separation","inputs":{"audios":[{"url":"https://media.example/mix.mp3","duration_seconds":60}]},"params":{"prompt":"提取人声","outputFormat":"wav","sampleRate":"44100"}}}}],
+      "expected": {"kind":"submit","model":"bytedance/doubao-seed-audio-1.5/audio-separation","action":"stem_separation","requestBody":{"prompt":"提取人声","audioUrls":["https://media.example/mix.mp3"],"duration_seconds":60,"outputFormat":"wav","sampleRate":"44100"}}
+    },
+    {
+      "name": "rejects Studio audio-separation request without prompt",
+      "hook": "native",
+      "member": "decodeStudioSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"bytedance/doubao-seed-audio-1.5/audio-separation","inputs":{"audios":[{"url":"https://media.example/mix.mp3","duration_seconds":60}]},"params":{"outputFormat":"wav"}}}}],
+      "expectedError": "prompt must be a non-empty string of at most 5000 characters"
+    },
+    {
       "name": "reserves Doubao Seed Audio 1.5 audio-separation estimate",
       "hook": "extractUsage",
       "args": [{"model":"bytedance/doubao-seed-audio-1.5/audio-separation","requestBody":{"prompt":"人声、背景音乐","audioUrls":["https://media.example/a.mp3"],"duration_seconds":60},"usagePurpose":"facts"}],

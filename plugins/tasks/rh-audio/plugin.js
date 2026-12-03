@@ -94,7 +94,7 @@ export const meta = {
     en: "Audio generation tasks",
     zh: "音频生成任务",
   },
-  version: "0.10.0",
+  version: "0.10.1",
   author: { name: "QuantumNous" },
   baseUrl: "https://www.runninghub.cn",
   models: Object.keys(PROFILES),
@@ -486,6 +486,16 @@ export const studioCatalog = {
         ],
       },
       parameters: [
+        {
+          key: "prompt",
+          type: "string",
+          required: true,
+          label: { "en-US": "Separation Prompt", "zh-CN": "分离指令" },
+          description: {
+            "en-US": "Describe the sound or track to separate or extract (e.g. extract vocals, separate background music; up to 5000 characters).",
+            "zh-CN": "描述要提取或分离的声音或音轨（如提取人声、分离背景音乐，最多 5000 字符）。",
+          },
+        },
         { key: "outputFormat", type: "enum", default: "wav", options: DOUBAO_SEED_AUDIO_15_SEPARATION_FORMATS, label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
         { key: "sampleRate", type: "enum", default: "44100", options: DOUBAO_SEED_AUDIO_15_SAMPLE_RATES, label: { "en-US": "Sample Rate", "zh-CN": "采样率" } },
       ],
@@ -1471,7 +1481,7 @@ export const native = {
         model === DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL ||
         model === DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL
       ) {
-        if (!hasOwn(flat, "prompt")) flat.prompt = prompt;
+        if (!hasOwn(flat, "prompt") || !trimmed(flat.prompt)) flat.prompt = prompt;
       } else if (model === DOUBAO_SEED_AUDIO_15_DUBBING_MODEL) {
         // video-dubbing does not accept prompt.
       } else if (model === MUREKA_MODEL) {

@@ -786,6 +786,27 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 		assert.Contains(t, m.Billing.UsageSchema, "upstream_cny", tc.id)
 	}
 	assert.NotEmpty(t, byID["bytedance/doubao-seed-audio-1.5/video-dubbing"].Rules)
+	sepModel := byID["bytedance/doubao-seed-audio-1.5/audio-separation"]
+	require.GreaterOrEqual(t, len(sepModel.Parameters), 3)
+	var sepPromptParam *studio.StudioCatalogParameter
+	sepParamKeys := make([]string, 0, len(sepModel.Parameters))
+	for i := range sepModel.Parameters {
+		p := &sepModel.Parameters[i]
+		sepParamKeys = append(sepParamKeys, p.Key)
+		if p.Key == "prompt" {
+			sepPromptParam = p
+		}
+	}
+	assert.Contains(t, sepParamKeys, "prompt")
+	assert.Contains(t, sepParamKeys, "outputFormat")
+	assert.Contains(t, sepParamKeys, "sampleRate")
+	require.NotNil(t, sepPromptParam)
+	assert.Equal(t, "string", sepPromptParam.Type)
+	assert.True(t, sepPromptParam.Required)
+	assert.NotEmpty(t, sepPromptParam.Label["en-US"])
+	assert.NotEmpty(t, sepPromptParam.Label["zh-CN"])
+	assert.NotEmpty(t, sepPromptParam.Description["en-US"])
+	assert.NotEmpty(t, sepPromptParam.Description["zh-CN"])
 
 	ttsV4 := byID["eleven_v4"]
 	require.NotEmpty(t, ttsV4.Parameters)

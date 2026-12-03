@@ -469,6 +469,25 @@ func TestAllLocalPluginsStudioCatalogAndEnvelope(t *testing.T) {
 		body = intent["requestBody"].(map[string]any)
 		assert.Equal(t, []any{"https://cdn.example/mix.mp3"}, body["audioUrls"])
 		assert.EqualValues(t, 30, body["duration_seconds"])
+		assert.Equal(t, "人声、音效、背景音乐", body["prompt"])
+
+		// doubao-seed-audio-1.5/audio-separation: accepts prompt via params.prompt (media tool convention)
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model": "bytedance/doubao-seed-audio-1.5/audio-separation",
+				"inputs": map[string]any{
+					"audios": []any{map[string]any{"url": "https://cdn.example/mix.mp3", "duration_seconds": 30}},
+				},
+				"params": map[string]any{"prompt": "提取人声", "outputFormat": "wav", "sampleRate": "44100"},
+			}},
+		})
+		require.NoError(t, err)
+		intent = res.(map[string]any)
+		assert.Equal(t, "stem_separation", intent["action"])
+		body = intent["requestBody"].(map[string]any)
+		assert.Equal(t, "提取人声", body["prompt"])
+		assert.Equal(t, []any{"https://cdn.example/mix.mp3"}, body["audioUrls"])
+		assert.EqualValues(t, 30, body["duration_seconds"])
 
 		// doubao-seed-audio-1.5/video-dubbing: ignores prompt, maps inputs.videos[0] -> videoUrl + duration_seconds
 		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
