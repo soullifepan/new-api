@@ -235,7 +235,7 @@ func TestStripePartnerWebhookTransactionRetry(t *testing.T) {
 	require.NoError(t, db.Create(&model.User{Id: 2, Username: "buyer", AffCode: "buyer", InviterId: 1}).Error)
 	require.NoError(t, db.Create(&model.Partner{UserID: 1, Status: "approved", ApprovedAt: common.GetTimestamp() - 100}).Error)
 	require.NoError(t, model.UpdatePartnerConfig(model.PartnerConfig{Enabled: true, CommissionBPS: 1000, MinPayoutCents: 1}))
-	order := model.TopUp{UserId: 2, Amount: 10, Money: 10, TradeNo: "partner-stripe", PaymentProvider: model.PaymentProviderStripe, Status: common.TopUpStatusPending}
+	order := model.TopUp{UserId: 2, Amount: 10, Money: 10, TradeNo: stripeTradeNo("cs_partner"), PaymentProvider: model.PaymentProviderStripe, Status: common.TopUpStatusPending}
 	require.NoError(t, order.Insert())
 	payload := []byte(`{"id":"evt_partner","object":"event","type":"checkout.session.completed","livemode":true,"data":{"object":{"id":"cs_partner","object":"checkout.session","status":"complete","payment_status":"paid","client_reference_id":"partner-stripe","amount_total":1400,"currency":"cny"}}}`)
 	signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: payload, Secret: setting.StripeWebhookSecret})

@@ -1,7 +1,7 @@
 # Backend development image. Source code is mounted by docker-compose.dev.yml,
 # so normal Go changes reuse the persistent module and build caches instead of
 # rebuilding an application image.
-FROM golang:1.26.10-alpine
+FROM golang:1.26.12-alpine
 
 ENV GO111MODULE=on \
     CGO_ENABLED=0 \
@@ -12,9 +12,11 @@ ENV GO111MODULE=on \
 
 WORKDIR /workspace
 
-# relaykit and tokenkit are local modules referenced via replace; their go.mod
-# files must be present for go mod download to resolve the main module graph.
+# relaykit, tokenkit and pluginkit are local modules referenced via replace;
+# their go.mod files must be present for go mod download to resolve the main
+# module graph.
 COPY go.mod go.sum ./
 COPY relaykit/go.mod ./relaykit/go.mod
 COPY tokenkit/go.mod ./tokenkit/go.mod
+COPY pluginkit/go.mod ./pluginkit/go.mod
 RUN go mod download
