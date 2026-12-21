@@ -115,14 +115,12 @@ func TestAPIMartMuseReferenceByteBoundaries(t *testing.T) {
 	require.NoError(t, err)
 	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
 	require.NoError(t, err)
-	const maxBytes = 11 * 1024 * 1024
+	const maxBytes = 100 * 1024 * 1024
 	for _, tc := range []struct {
 		name   string
 		sizes  []int
 		reject bool
 	}{
-		{"single reference at total limit", []int{maxBytes}, false},
-		{"single reference over total limit", []int{maxBytes + 1}, true},
 		{"two references at total limit", []int{maxBytes / 2, maxBytes / 2}, false},
 		{"two individually valid references exceed total", []int{maxBytes / 2, maxBytes/2 + 1}, true},
 	} {
@@ -145,7 +143,7 @@ func TestAPIMartMuseReferenceByteBoundaries(t *testing.T) {
 				"body": map[string]any{"kind": "json", "value": map[string]any{"model": "muse-video-ext-am", "prompt": "waves", "image_urls": images}},
 			})
 			if tc.reject {
-				require.ErrorContains(t, callErr, "total raw bytes exceeds 11 MiB")
+				require.ErrorContains(t, callErr, "total raw bytes exceeds 100 MiB")
 				return
 			}
 			require.NoError(t, callErr)
@@ -509,6 +507,93 @@ func TestAllLocalPluginsStudioCatalogAndEnvelope(t *testing.T) {
 		assert.Equal(t, "high", body["dialogueEnhancement"])
 		assert.NotContains(t, body, "prompt")
 		assert.EqualValues(t, 45, body["duration_seconds"])
+
+		// minimax/voice-clone: full Studio pipeline (decodeStudioSubmit -> extractUsage -> buildSubmitRequest -> parseSubmitResponse)
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "minimax/voice-clone",
+				"capability": "voice_clone",
+				"prompt":     "hello world transcript",
+				"inputs": map[string]any{
+					"audios": []any{map[string]any{"url": "https://cdn.example/ref.wav", "role": "reference"}},
+				},
+				"params": map[string]any{
+					"voice_id":             "VoiceDemo_01",
+					"clone_model":          "speech-2.6-hd",
+					"accuracy":             0.8,
+					"noise_reduction":      true,
+					"volume_normalization": false,
+				},
+			}},
+		})
+		require.NoError(t, err)
+		intent = res.(map[string]any)
+		body = intent["requestBody"].(map[string]any)
+		assert.Equal(t, "https://cdn.example/ref.wav", body["audio_url"])
+		assert.Equal(t, "VoiceDemo_01", body["voice_id"])
+		assert.Equal(t, "hello world transcript", body["reference_text"])
+		assert.Equal(t, "speech-2.6-hd", body["clone_model"])
+		assert.NotContains(t, body, "audio")
+
+		usageRes, err := plugin.Engine.Call(t.Context(), "extractUsage", map[string]any{
+			"model":        "minimax/voice-clone",
+			"requestBody":  body,
+			"usagePurpose": "facts",
+		})
+		require.NoError(t, err)
+		assert.EqualValues(t, 3.12, usageRes.(map[string]any)["upstream_cny"])
+
+		submitRes, err := plugin.Engine.Call(t.Context(), "buildSubmitRequest", map[string]any{
+			"model":         "minimax/voice-clone",
+			"upstreamModel": "minimax/voice-clone",
+			"baseUrl":       "https://www.runninghub.cn",
+			"apiKey":        "fixture-key",
+			"requestBody":   body,
+		})
+		require.NoError(t, err)
+		submitBody := submitRes.(map[string]any)["body"].(map[string]any)
+		assert.Equal(t, "https://cdn.example/ref.wav", submitBody["audio"])
+		assert.Equal(t, "VoiceDemo_01", submitBody["custom_voice_id"])
+		assert.Equal(t, "hello world transcript", submitBody["text"])
+		assert.Equal(t, "speech-2.6-hd", submitBody["model"])
+		assert.EqualValues(t, 0.8, submitBody["accuracy"])
+		assert.Equal(t, true, submitBody["need_noise_reduction"])
+		assert.Equal(t, false, submitBody["need_volume_normalization"])
+
+		parsedSubmit, err := plugin.Engine.Call(t.Context(), "parseSubmitResponse", map[string]any{
+			"model":         "minimax/voice-clone",
+			"upstreamModel": "minimax/voice-clone",
+			"requestBody":   body,
+		}, map[string]any{
+			"status":  200,
+			"headers": map[string]any{},
+			"body":    map[string]any{"taskId": "rh-clone-99", "status": "QUEUED"},
+		})
+		require.NoError(t, err)
+		parsedData := parsedSubmit.(map[string]any)["taskData"].(map[string]any)
+		assert.Equal(t, "VoiceDemo_01", parsedData["custom_voice_id"])
+
+		// minimax/speech-2.8-hd: ensure Studio decode -> buildSubmitRequest stays intact
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "minimax/speech-2.8-hd",
+				"capability": "tts",
+				"prompt":     "你好世界",
+				"params":     map[string]any{"voice_id": "VoiceDemo_01", "speed": 1.1},
+			}},
+		})
+		require.NoError(t, err)
+		ttsBody := res.(map[string]any)["requestBody"].(map[string]any)
+		ttsSubmit, err := plugin.Engine.Call(t.Context(), "buildSubmitRequest", map[string]any{
+			"model":         "minimax/speech-2.8-hd",
+			"upstreamModel": "minimax/speech-2.8-hd",
+			"baseUrl":       "https://www.runninghub.cn",
+			"apiKey":        "fixture-key",
+			"requestBody":   ttsBody,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "你好世界", ttsSubmit.(map[string]any)["body"].(map[string]any)["text"])
+		assert.Equal(t, "VoiceDemo_01", ttsSubmit.(map[string]any)["body"].(map[string]any)["voice_id"])
 	})
 
 	t.Run("rh-tools stem-song accepts plural inputs.audios", func(t *testing.T) {
@@ -598,7 +683,7 @@ func TestAPIMartMagi2VideoDecodeBillingAndCatalog(t *testing.T) {
 	require.NoError(t, err)
 	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
 	require.NoError(t, err)
-	assert.Equal(t, "0.5.20", plugin.Meta.Version)
+	assert.Equal(t, "0.5.21", plugin.Meta.Version)
 	assert.Contains(t, plugin.Meta.Models, "magi-2-am")
 
 	t.Run("decodeStudioSubmit covers text, frames, reference auto-switch, multimodal and validation", func(t *testing.T) {
@@ -805,5 +890,279 @@ func TestAPIMartMagi2VideoDecodeBillingAndCatalog(t *testing.T) {
 		assert.Len(t, slots, 6)
 		assert.Contains(t, slots, "image_audio_to_video")
 		assert.Contains(t, slots, "audio_to_video")
+	})
+}
+
+func TestAPIMartNewVideoModelsStudioAndBilling(t *testing.T) {
+	source, err := os.ReadFile("local/apimart-video/plugin.js")
+	require.NoError(t, err)
+	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
+	require.NoError(t, err)
+
+	expectedModels := []struct {
+		publicID   string
+		upstreamID string
+		brandID    string
+	}{
+		{"muse-video-ext-am", "muse-video-ext", "muse"},
+		{"muse-video-2-ext-am", "muse-video-2-ext", "muse"},
+		{"seedance-2.6-am", "seedance-2-6", "bytedance"},
+		{"pixverse-v7-am", "pixverse-v7", "pixverse"},
+		{"kling-v4.5-preview-am", "kling-v4.5-preview", "kuaishou"},
+		{"happywan-am", "happywan", "alibaba"},
+		{"happywan-prime-am", "happywan-prime", "alibaba"},
+	}
+
+	exported, err := plugin.Engine.Export(t.Context(), "studioCatalog")
+	require.NoError(t, err)
+	catalogByID := map[string]map[string]any{}
+	for _, item := range exported.(map[string]any)["models"].([]any) {
+		m := item.(map[string]any)
+		catalogByID[m["id"].(string)] = m
+	}
+
+	for _, tc := range expectedModels {
+		assert.Contains(t, plugin.Meta.Models, tc.publicID)
+		entry := catalogByID[tc.publicID]
+		require.NotNil(t, entry, "studioCatalog missing %s", tc.publicID)
+		assert.Equal(t, tc.brandID, entry["brand_id"])
+		assert.Equal(t, true, entry["is_new"])
+
+		req, err := plugin.Engine.Call(t.Context(), "buildSubmitRequest", map[string]any{
+			"model":        tc.publicID,
+			"baseUrl":      "https://api.apimart.ai",
+			"apiKey":       "sk-test",
+			"publicTaskId": "task_pub_1",
+			"requestBody": map[string]any{
+				"model":  tc.publicID,
+				"prompt": "ocean waves at sunset",
+			},
+		})
+		require.NoError(t, err, tc.publicID)
+		reqBody := req.(map[string]any)["body"].(map[string]any)
+		assert.Equal(t, tc.upstreamID, reqBody["model"], tc.publicID)
+	}
+
+	t.Run("studio envelope mappings for pixverse-v7, happywan, seedance-2.6, muse-2-ext", func(t *testing.T) {
+		// PixVerse V7 fusion maps inputs.images/videos/audios to *_references
+		res, err := plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "pixverse-v7-am",
+				"capability": "image_to_video_reference",
+				"prompt":     "keep subject and motion",
+				"inputs": map[string]any{
+					"images": []any{map[string]any{"url": "https://cdn.example/a.png"}},
+					"videos": []any{map[string]any{"url": "https://cdn.example/v.mp4"}},
+					"audios": []any{map[string]any{"url": "https://cdn.example/a.mp3"}},
+				},
+				"params": map[string]any{"resolution": "2k", "duration": 10, "audio": true},
+			}},
+		})
+		require.NoError(t, err)
+		body := res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Len(t, body["image_references"], 1)
+		assert.Len(t, body["video_references"], 1)
+		assert.Len(t, body["audio_references"], 1)
+		assert.NotContains(t, body, "image_urls")
+
+		// HappyWan Studio first/last frame converts to image_with_roles
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "happywan-prime-am",
+				"capability": "image_to_video_frames",
+				"prompt":     "sunrise to dusk",
+				"inputs": map[string]any{
+					"first_frame": map[string]any{"url": "https://cdn.example/f.png"},
+					"last_frame":  map[string]any{"url": "https://cdn.example/l.png"},
+				},
+				"params": map[string]any{"resolution": "720p", "duration": 5},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Len(t, body["image_with_roles"], 2)
+		assert.NotContains(t, body, "first_frame_image")
+
+		// HappyWan Studio image-only reference auto-sets generation_type + omni_reference_task_type
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "happywan-am",
+				"capability": "image_to_video_reference",
+				"prompt":     "character walking",
+				"inputs": map[string]any{
+					"images": []any{map[string]any{"url": "https://cdn.example/ref.png"}},
+				},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "reference", body["generation_type"])
+		assert.Equal(t, "reference", body["omni_reference_task_type"])
+
+		// Muse 2.0 Ext Studio origin_task_id maps to extend_from_task_id
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":          "muse-video-2-ext-am",
+				"origin_task_id": "task_muse_origin_1",
+				"prompt":         "continue shot",
+				"params":         map[string]any{"generation_type": "extend", "duration": 6},
+			}},
+		})
+		require.NoError(t, err)
+		intent := res.(map[string]any)
+		assert.Equal(t, []any{"task_muse_origin_1"}, intent["originTaskIds"])
+		assert.Equal(t, "task_muse_origin_1", intent["requestBody"].(map[string]any)["extend_from_task_id"])
+	})
+}
+
+func TestAPIMartImageNewModelsStudioAndBoundaries(t *testing.T) {
+	source, err := os.ReadFile("local/apimart/plugin.js")
+	require.NoError(t, err)
+	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
+	require.NoError(t, err)
+	assert.Equal(t, "0.14.0", plugin.Meta.Version)
+
+	newModels := []string{
+		"nano-banana-3-am",
+		"nano-banana-3-ext-am",
+		"seedream-5-5-am",
+		"muse-image-2-ext-am",
+		"flux-3-image-am",
+		"flux-3-image-klein-am",
+		"qwen-image-3.0-am",
+		"qwen-image-3.0-pro-am",
+	}
+	for _, m := range newModels {
+		assert.Contains(t, plugin.Meta.Models, m)
+	}
+
+	t.Run("decodeStudioSubmit for Seedream 5.5 4K and layer decomposition", func(t *testing.T) {
+		res, err := plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":  "seedream-5-5-am",
+				"prompt": "misty mountain lake",
+				"params": map[string]any{"size": "16:9", "resolution": "4K", "output_format": "png"},
+			}},
+		})
+		require.NoError(t, err)
+		body := res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "3840x2160", body["size"])
+		assert.NotContains(t, body, "resolution")
+
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "seedream-5-5-am",
+				"capability": "image_layer_decomposition",
+				"inputs":     map[string]any{"images": []any{map[string]any{"url": "https://cdn.example/poster.png"}}},
+				"params":     map[string]any{"background": "auto", "resolution": "1K", "layer_decomposition_options": map[string]any{"max_images": 8, "text_recognition": true}},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, true, body["layer_decomposition"])
+		assert.Equal(t, "1k", body["size"])
+		assert.NotContains(t, body, "background")
+	})
+
+	t.Run("decodeStudioSubmit for Nano Banana 3, Muse multimodal, FLUX 3, and Qwen 3.0", func(t *testing.T) {
+		// Nano Banana 3 upscale capability
+		res, err := plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "nano-banana-3-am",
+				"capability": "image_upscale",
+				"inputs":     map[string]any{"images": []any{map[string]any{"url": "https://cdn.example/lowres.png"}}},
+				"params":     map[string]any{"size": "1:1", "resolution": "4K", "background": "auto", "thinking_level": "medium"},
+			}},
+		})
+		require.NoError(t, err)
+		body := res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "upscale", body["task"])
+		assert.Equal(t, "4k", body["resolution"])
+		assert.NotContains(t, body, "background")
+
+		// Muse Image 2.0 Ext multimodal inputs
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":  "muse-image-2-ext-am",
+				"prompt": "Use @File1 palette and @Audio1 theme",
+				"inputs": map[string]any{
+					"images":    []any{map[string]any{"url": "https://cdn.example/ref.png"}},
+					"videos":    []any{map[string]any{"url": "https://cdn.example/ref.mp4"}},
+					"audios":    []any{map[string]any{"url": "https://cdn.example/ref.mp3"}},
+					"documents": []any{map[string]any{"url": "https://cdn.example/ref.pdf"}},
+				},
+				"params": map[string]any{"size": "16:9", "resolution": "2K", "language": ""},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "2k", body["resolution"])
+		assert.Equal(t, []any{"https://cdn.example/ref.mp4"}, body["video_urls"])
+		assert.Equal(t, []any{"https://cdn.example/ref.mp3"}, body["audio_urls"])
+		assert.Equal(t, []any{"https://cdn.example/ref.pdf"}, body["document_urls"])
+
+		// FLUX 3 Image Klein
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":  "flux-3-image-klein-am",
+				"prompt": "fox in snow",
+				"params": map[string]any{"size": "3:2", "resolution": "2K", "seed": 7, "steps": 10, "output_format": "png"},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "3:2", body["aspect_ratio"])
+		assert.Equal(t, "2k", body["resolution"])
+		assert.EqualValues(t, 7, body["seed"])
+
+		// Qwen Image 3.0 Pro
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":  "qwen-image-3.0-pro-am",
+				"prompt": "menu layout",
+				"params": map[string]any{"size": "3:4", "resolution": "2K", "n": 2, "prompt_extend": true, "prompt_extend_mode": "agent", "negative_prompt": ""},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "agent", body["prompt_extend_mode"])
+		assert.NotContains(t, body, "negative_prompt")
+	})
+
+	t.Run("renderStudioTask detects WebP and SVG mime types", func(t *testing.T) {
+		res, err := plugin.Engine.CallMember(t.Context(), "native", "renderStudioTask", map[string]any{}, map[string]any{
+			"task_id": "t_webp",
+			"status":  "SUCCESS",
+			"data": map[string]any{
+				"code": 200,
+				"data": map[string]any{
+					"status": "completed",
+					"result": map[string]any{
+						"images": []any{
+							map[string]any{"url": []any{"https://cdn.example/out.webp", "https://cdn.example/out.svg"}},
+						},
+					},
+				},
+			},
+		})
+		require.NoError(t, err)
+		artifacts := res.(map[string]any)["artifacts"].([]any)
+		require.Len(t, artifacts, 2)
+		assert.Equal(t, "image/webp", artifacts[0].(map[string]any)["mime_type"])
+		assert.Equal(t, "image/svg+xml", artifacts[1].(map[string]any)["mime_type"])
+	})
+
+	t.Run("muse-image-2-ext-am enforces 40 MiB non-image attachment byte limit", func(t *testing.T) {
+		const maxNonImage = 40 * 1024 * 1024
+		// 41943041 % 3 == 2, so add 2 bytes ("YWE=") to exceed 40 MiB by 1 byte.
+		oversized := strings.Repeat("YWFh", (maxNonImage+1)/3) + "YWE="
+		_, callErr := plugin.Engine.CallMember(t.Context(), "native", "decodeImageGeneration", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":         "muse-image-2-ext-am",
+				"prompt":        "poster from pdf",
+				"document_urls": []any{"data:application/pdf;base64," + oversized},
+			}},
+		})
+		require.ErrorContains(t, callErr, "non-image attachment exceeds 40 MiB")
 	})
 }

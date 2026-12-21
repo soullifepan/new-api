@@ -650,7 +650,7 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 		allModels = append(allModels, p.Meta.Models...)
 		pluginModelCount += len(p.Meta.Models)
 	}
-	assert.Equal(t, 85, pluginModelCount, "expected 85 total models across all 11 migrated plugins")
+	assert.Equal(t, 99, pluginModelCount, "expected 99 total models across all 11 migrated plugins")
 
 	ch := model.Channel{
 		Name:   "all-studio-models",
@@ -669,7 +669,7 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	catalog, err := studio.BuildStudioCatalog(t.Context(), "default", registry)
 	require.NoError(t, err)
 	assert.Equal(t, 1, catalog.SchemaVersion)
-	assert.Len(t, catalog.Models, 92, "expected 85 plugin models + 7 ElevenLabs Go audio models")
+	assert.Len(t, catalog.Models, 106, "expected 99 plugin models + 7 ElevenLabs Go audio models")
 
 	byID := make(map[string]studio.StudioCatalogModel, len(catalog.Models))
 	for _, m := range catalog.Models {
@@ -686,6 +686,26 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	assert.Equal(t, "rh-audio", byID["mureka-ai/mureka-v9"].PluginKey)
 	assert.Equal(t, "rh-tools", byID["rhart-video/video-upscaler"].PluginKey)
 	assert.Equal(t, "am-image", byID["gpt-image-2.6-flare-am"].PluginKey)
+	for _, tc := range []struct {
+		id      string
+		brandID string
+	}{
+		{id: "nano-banana-3-am", brandID: "google"},
+		{id: "nano-banana-3-ext-am", brandID: "google"},
+		{id: "seedream-5-5-am", brandID: "bytedance"},
+		{id: "muse-image-2-ext-am", brandID: "muse"},
+		{id: "flux-3-image-am", brandID: "bfl"},
+		{id: "flux-3-image-klein-am", brandID: "bfl"},
+		{id: "qwen-image-3.0-am", brandID: "alibaba"},
+		{id: "qwen-image-3.0-pro-am", brandID: "alibaba"},
+	} {
+		m, ok := byID[tc.id]
+		require.True(t, ok, tc.id)
+		assert.Equal(t, "am-image", m.PluginKey, tc.id)
+		assert.Equal(t, tc.brandID, m.BrandID, tc.id)
+		assert.Equal(t, "image", m.Kind, tc.id)
+		assert.True(t, m.IsNew, tc.id)
+	}
 	assert.Equal(t, "am-midjourney", byID["midjourney-am"].PluginKey)
 	assert.Equal(t, "am-suno", byID["suno-am"].PluginKey)
 	assert.Equal(t, "am-flow-music", byID["flowmusic-am"].PluginKey)
