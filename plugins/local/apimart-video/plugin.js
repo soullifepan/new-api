@@ -215,7 +215,8 @@ for (const [model, resolutions, upstream] of [
   ["seedance-2.0-mini", ["480p", "720p"], "seedance-2.0-mini"],
   ["seedance-2.5", ["480p", "720p", "1080p"], "seedance-2.5"],
   ["seedance-2.6", ["720p", "1080p", "4k"], "seedance-2-6"],
-]) MODELS.set(model + "-am", { upstream: upstream, seconds: [4, model === "seedance-2.5" || model === "seedance-2.6" ? 30 : 15, 5], resolutions: resolutions, defaultResolution: "720p", fields: SEEDANCE_FIELDS });
+  ["seedance-2.6-flash", ["480p", "720p", "1080p"], "seedance-2-6-flash"],
+]) MODELS.set(model + "-am", { upstream: upstream, seconds: [4, model === "seedance-2.5" || model === "seedance-2.6" || model === "seedance-2.6-flash" ? 30 : 15, 5], resolutions: resolutions, defaultResolution: "720p", fields: SEEDANCE_FIELDS });
 
 // Estimated upstream credits per second. AM settles completed Seedance tasks in
 // credits, where one credit is $0.1; completion usage replaces this estimate.
@@ -225,6 +226,7 @@ const SEEDANCE_CREDITS_PER_SECOND = {
   "seedance-2.0-mini-am": { "480p": [0.1815, 0.1105], "720p": [0.3903, 0.2376] },
   "seedance-2.5-am": { "480p": [0.9608, 0.576], "720p": [2.16, 1.296], "1080p": [3.8488, 2.2992] },
   "seedance-2.6-am": { "720p": [2.5272, 1.512], "1080p": [6.2208, 3.742], "4k": [10.1088, 6.2208] },
+  "seedance-2.6-flash-am": { "480p": [0.3994, 0.2458], "720p": [0.8122, 0.4838], "1080p": [1.6326, 0.9722] },
 };
 
 const WAN3_CREDITS_PER_SECOND = {
@@ -380,7 +382,7 @@ export const meta = {
   name: "AM Video",
   icon: "text:AV",
   description: { en: "Validated AM asynchronous video generation tasks.", zh: "经过逐模型校验的 AM 异步视频生成任务。" },
-  version: "0.5.21",
+  version: "0.5.24",
   author: { name: "Tapcomfy" },
   fetchMode: "per_task",
   allowedHosts: ["api.apib.ai", "api.apimart.ai", "upload.apimart.ai", "cdn.apimart.ai"],
@@ -585,7 +587,7 @@ const VIDEO_CATALOG_SPECS = {
     maxImages: 30, maxVideos: 10, maxAudios: 10, hasFrames: true, draftToggle: true,
     capabilities: ["text_to_video", "image_to_video_reference", "image_to_video_frames", "video_to_video", "image_audio_to_video", "audio_to_video", "draft", "regeneration"],
     extraParams: [
-      { key: "draft", type: "boolean", default: true, label: { "en-US": "Draft Mode (480p)", "zh-CN": "草稿模式 (480p)" } },
+      { key: "draft", type: "boolean", default: false, label: { "en-US": "Draft Mode (480p)", "zh-CN": "草稿模式 (480p)" } },
       { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
       { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
       { key: "return_last_frame", type: "boolean", default: false, label: { "en-US": "Return Last Frame", "zh-CN": "返回尾帧" } },
@@ -599,6 +601,22 @@ const VIDEO_CATALOG_SPECS = {
     ratioField: "size", ratios: ["adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
     durations: [5, -1, 4, ...intRange(6, 30)], defaultDuration: 5,
     maxImages: 30, maxVideos: 10, maxAudios: 10, hasFrames: true, draftToggle: false,
+    capabilities: ["text_to_video", "image_to_video_reference", "image_to_video_frames", "video_to_video", "image_audio_to_video", "audio_to_video"],
+    extraParams: [
+      { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
+      { key: "nsfw_check", type: "boolean", default: false, label: { "en-US": "NSFW Check", "zh-CN": "安全审核" } },
+      { key: "return_last_frame", type: "boolean", default: false, label: { "en-US": "Return Last Frame", "zh-CN": "返回尾帧" } },
+      { key: "output_format", type: "enum", default: "mp4", options: ["mp4", "mov"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "omni_reference_task_type", type: "enum", default: "auto", options: ["auto", "reference", "edit", "extend"], label: { "en-US": "Reference Task Type", "zh-CN": "全能参考任务类型" } },
+      { key: "web_search", type: "boolean", default: false, label: { "en-US": "Web Search", "zh-CN": "联网搜索" } },
+    ],
+  },
+  "seedance-2.6-flash-am": {
+    displayName: { "en-US": "Seedance 2.6 Flash", "zh-CN": "Seedance 2.6 Flash" },
+    resolutions: ["480p", "720p", "1080p"], defaultResolution: "720p",
+    ratioField: "size", ratios: ["adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+    durations: [5, -1, 4, ...intRange(6, 30)], defaultDuration: 5,
+    maxImages: 10, maxVideos: 5, maxAudios: 5, hasFrames: true, draftToggle: false,
     capabilities: ["text_to_video", "image_to_video_reference", "image_to_video_frames", "video_to_video", "image_audio_to_video", "audio_to_video"],
     extraParams: [
       { key: "generate_audio", type: "boolean", default: true, label: { "en-US": "Generate Audio", "zh-CN": "生成音频" } },
@@ -845,9 +863,9 @@ function studioVideoCatalogModel(id) {
   if (id.startsWith("seedance-")) {
     brandId = "bytedance";
     brandName = "ByteDance";
-    isNew = id === "seedance-2.5-am" || id === "seedance-2.6-am";
+    isNew = id === "seedance-2.5-am" || id === "seedance-2.6-am" || id === "seedance-2.6-flash-am";
     extraEndpoints = { seedance_assets: "/am/video/v1/seedance/assets" };
-    if (id !== "seedance-2.6-am") {
+    if (id !== "seedance-2.6-am" && id !== "seedance-2.6-flash-am") {
       rules = [
         { when: { draft: true }, lock_params: { resolution: "480p" } },
         { when: { capability: "regeneration" }, override_prompt_required: false },
@@ -1058,15 +1076,19 @@ function seedanceDraftOrigin(ctx, body) {
 
 function normalizeSeedance(model, request) {
   const v25 = model === "seedance-2.5-am";
-  const v26 = model === "seedance-2.6-am";
+  const v26Flash = model === "seedance-2.6-flash-am";
+  const v26 = model === "seedance-2.6-am" || v26Flash;
   const v25Plus = v25 || v26;
+  const maxImages = v26Flash ? 10 : (v25Plus ? 30 : 9);
+  const maxVideos = v26Flash ? 5 : (v25Plus ? 10 : 3);
+  const maxAudios = v26Flash ? 5 : (v25Plus ? 10 : 3);
   if (Object.prototype.hasOwnProperty.call(request, "draft_task_id")) {
-    if (v26) throw new Error("draft mode is not supported for seedance-2.6-am");
+    if (v26) throw new Error("draft mode is not supported for " + model);
     return normalizeSeedanceFinal(model, request);
   }
   const spec = MODELS.get(model);
   for (const field of Object.keys(request)) {
-    if (v26 && field === "draft") throw new Error("draft mode is not supported for seedance-2.6-am");
+    if (v26 && field === "draft") throw new Error("draft mode is not supported for " + model);
     if (!v26 && field === "web_search") throw new Error("unsupported field for " + model + ": " + field);
     if (!(SEEDANCE_FIELDS.has(field) || v25 && field === "draft") || (!v25Plus && ["aspect_ratio", "audio", "watermark", "output_format", "omni_reference_task_type"].includes(field))) throw new Error("unsupported field for " + model + ": " + field);
   }
@@ -1084,13 +1106,13 @@ function normalizeSeedance(model, request) {
   if (!["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"].includes(body.size)) throw new Error("unsupported aspect ratio");
   for (const field of ["image_urls", "video_urls", "audio_urls"]) {
     if (request[field] === undefined) continue;
-    const maximum = field === "image_urls" ? (v25Plus ? 30 : 9) : (v25Plus ? 10 : 3);
+    const maximum = field === "image_urls" ? maxImages : field === "video_urls" ? maxVideos : maxAudios;
     if (!Array.isArray(request[field]) || !request[field].length || request[field].length > maximum) throw new Error(field + " exceeds the model input limit");
     body[field] = request[field].map(function (url) { return seedanceURL(url, field); });
   }
   if (request.image_with_roles !== undefined) {
     const entries = request.image_with_roles;
-    if (!Array.isArray(entries) || !entries.length || entries.length > (v25 ? 32 : v26 ? 30 : 9)) throw new Error("invalid image_with_roles count");
+    if (!Array.isArray(entries) || !entries.length || entries.length > (v25 ? 32 : v26 ? maxImages : 9)) throw new Error("invalid image_with_roles count");
     const counts = { first_frame: 0, last_frame: 0, reference_image: 0 };
     body.image_with_roles = entries.map(function (entry) {
       object(entry, "invalid image role entry");
@@ -1099,8 +1121,8 @@ function normalizeSeedance(model, request) {
       counts[role] += 1;
       return { url: seedanceURL(entry.url, "image_with_roles.url"), role: role };
     });
-    if (counts.first_frame > 1 || counts.last_frame > 1 || counts.reference_image + (body.image_urls || []).length > (v25Plus ? 30 : 9)) throw new Error("image role count exceeds model limit");
-    if (v26 && (body.image_urls || []).length + entries.length > 30) throw new Error("image role count exceeds model limit");
+    if (counts.first_frame > 1 || counts.last_frame > 1 || counts.reference_image + (body.image_urls || []).length > maxImages) throw new Error("image role count exceeds model limit");
+    if (v26 && (body.image_urls || []).length + entries.length > maxImages) throw new Error("image role count exceeds model limit");
     if (v26 && counts.last_frame && !counts.first_frame) throw new Error("last_frame requires first_frame");
     if (!v25Plus && body.image_urls) throw new Error("image_urls and image_with_roles are mutually exclusive");
     if (counts.first_frame || counts.last_frame) {
@@ -2580,7 +2602,7 @@ export function extractUsage(ctx) {
     // Remote media durations are not client-trusted billing facts. Reserve the
     // documented total-input ceiling; final cost replaces this estimate.
     const seconds = body.duration === -1 ? 30 : body.duration;
-    const inputSeconds = hasVideo ? (model === "seedance-2.5-am" || model === "seedance-2.6-am" ? 30 : 15.2) : 0;
+    const inputSeconds = hasVideo ? (model === "seedance-2.5-am" || model === "seedance-2.6-am" || model === "seedance-2.6-flash-am" ? 30 : 15.2) : 0;
     const rates = SEEDANCE_CREDITS_PER_SECOND[model][body.resolution || "720p"];
     const rate = rates[hasVideo ? 1 : 0];
     return { upstream_credits: Math.round((seconds + inputSeconds) * rate * 1e8) / 1e8 };
@@ -2781,7 +2803,7 @@ export const native = {
         delete flat.audio_urls;
       }
     }
-    if (model === HAPPYWAN_MODEL || model === HAPPYWAN_PRIME_MODEL || model === "seedance-2.6-am") {
+    if (model === HAPPYWAN_MODEL || model === HAPPYWAN_PRIME_MODEL || model === "seedance-2.6-am" || model === "seedance-2.6-flash-am") {
       if ((flat.first_frame_image || flat.last_frame_image) && !flat.image_with_roles) {
         const frameRoles = [];
         if (flat.first_frame_image) frameRoles.push({ url: flat.first_frame_image, role: "first_frame" });
@@ -2809,7 +2831,7 @@ export const native = {
       return native.decodeH3Regeneration({ body: { kind: "json", value: flat } });
     }
     if (originID) {
-      if (model.startsWith("seedance-") && model !== "seedance-2.6-am" && !flat.draft_task_id) flat.draft_task_id = originID;
+      if (model.startsWith("seedance-") && model !== "seedance-2.6-am" && model !== "seedance-2.6-flash-am" && !flat.draft_task_id) flat.draft_task_id = originID;
       else if ((model === "gemini-omni-1.1-flash-am" || isMuseModel(model, "") || (MODELS.has(model) && MODELS.get(model).geminiOmni12)) && !flat.extend_from_task_id) {
         flat.extend_from_task_id = originID;
       }

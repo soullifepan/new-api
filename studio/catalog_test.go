@@ -650,7 +650,7 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 		allModels = append(allModels, p.Meta.Models...)
 		pluginModelCount += len(p.Meta.Models)
 	}
-	assert.Equal(t, 99, pluginModelCount, "expected 99 total models across all 11 migrated plugins")
+	assert.Equal(t, 100, pluginModelCount, "expected 100 total models across all 11 migrated plugins")
 
 	ch := model.Channel{
 		Name:   "all-studio-models",
@@ -669,7 +669,7 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	catalog, err := studio.BuildStudioCatalog(t.Context(), "default", registry)
 	require.NoError(t, err)
 	assert.Equal(t, 1, catalog.SchemaVersion)
-	assert.Len(t, catalog.Models, 106, "expected 99 plugin models + 7 ElevenLabs Go audio models")
+	assert.Len(t, catalog.Models, 107, "expected 100 plugin models + 7 ElevenLabs Go audio models")
 
 	byID := make(map[string]studio.StudioCatalogModel, len(catalog.Models))
 	for _, m := range catalog.Models {
@@ -733,6 +733,44 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 	assert.Equal(t, "/seedance-hx/api/material", byID["doubao-seedance-2-5-hx"].ExtraEndpoints["asset_create"])
 	assert.Equal(t, "seedance-sea", byID["doubao-seedance-2-5-sea"].PluginKey)
 	assert.Equal(t, "/seedance-sea/v7/asset/create", byID["doubao-seedance-2-5-sea"].ExtraEndpoints["asset_create"])
+
+	for _, id := range []string{
+		"seedance-2.5-am",
+		"doubao-seedance-2-5-hub",
+		"doubao-seedance-2-5-hx",
+		"doubao-seedance-2-5-sea",
+	} {
+		m, ok := byID[id]
+		require.True(t, ok, "%s must exist in studio catalog", id)
+		var draftParam *studio.StudioCatalogParameter
+		var resParam *studio.StudioCatalogParameter
+		for i := range m.Parameters {
+			switch m.Parameters[i].Key {
+			case "draft":
+				draftParam = &m.Parameters[i]
+			case "resolution":
+				resParam = &m.Parameters[i]
+			}
+		}
+		require.NotNil(t, draftParam, "%s must declare draft parameter", id)
+		assert.Equal(t, false, draftParam.Default, "%s draft default must be false", id)
+		require.NotNil(t, resParam, "%s must declare resolution parameter", id)
+		assert.Equal(t, "720p", resParam.Default, "%s resolution default must be 720p", id)
+		hasDraftLock := false
+		for _, rawRule := range m.Rules {
+			rule, ok := rawRule.(map[string]any)
+			if !ok {
+				continue
+			}
+			when, _ := rule["when"].(map[string]any)
+			lockParams, _ := rule["lock_params"].(map[string]any)
+			if when["draft"] == true && lockParams["resolution"] == "480p" {
+				hasDraftLock = true
+				break
+			}
+		}
+		assert.True(t, hasDraftLock, "%s must retain draft=>480p lock rule", id)
+	}
 
 	// Verify fine-grained axes, input_slots, and parameters across Image / Video / Audio / Tool.
 	seedreamLiteRM, ok := byID["seedream-5-0-lite-am"].ResolutionMatrix.(map[string]any)

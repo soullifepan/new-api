@@ -683,7 +683,7 @@ func TestAPIMartMagi2VideoDecodeBillingAndCatalog(t *testing.T) {
 	require.NoError(t, err)
 	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
 	require.NoError(t, err)
-	assert.Equal(t, "0.5.21", plugin.Meta.Version)
+	assert.Equal(t, "0.5.24", plugin.Meta.Version)
 	assert.Contains(t, plugin.Meta.Models, "magi-2-am")
 
 	t.Run("decodeStudioSubmit covers text, frames, reference auto-switch, multimodal and validation", func(t *testing.T) {
@@ -907,6 +907,7 @@ func TestAPIMartNewVideoModelsStudioAndBilling(t *testing.T) {
 		{"muse-video-ext-am", "muse-video-ext", "muse"},
 		{"muse-video-2-ext-am", "muse-video-2-ext", "muse"},
 		{"seedance-2.6-am", "seedance-2-6", "bytedance"},
+		{"seedance-2.6-flash-am", "seedance-2-6-flash", "bytedance"},
 		{"pixverse-v7-am", "pixverse-v7", "pixverse"},
 		{"kling-v4.5-preview-am", "kling-v4.5-preview", "kuaishou"},
 		{"happywan-am", "happywan", "alibaba"},
@@ -1012,6 +1013,29 @@ func TestAPIMartNewVideoModelsStudioAndBilling(t *testing.T) {
 		intent := res.(map[string]any)
 		assert.Equal(t, []any{"task_muse_origin_1"}, intent["originTaskIds"])
 		assert.Equal(t, "task_muse_origin_1", intent["requestBody"].(map[string]any)["extend_from_task_id"])
+
+		// Seedance 2.6 Flash Studio first/last frame converts to image_with_roles and keeps adaptive size
+		res, err = plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "seedance-2.6-flash-am",
+				"capability": "image_to_video_frames",
+				"prompt":     "smooth morph",
+				"inputs": map[string]any{
+					"first_frame": map[string]any{"url": "https://cdn.example/f.png"},
+					"last_frame":  map[string]any{"url": "https://cdn.example/l.png"},
+				},
+				"params": map[string]any{"resolution": "480p", "duration": 5},
+			}},
+		})
+		require.NoError(t, err)
+		body = res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Len(t, body["image_with_roles"], 2)
+		assert.Equal(t, "adaptive", body["size"])
+		assert.NotContains(t, body, "first_frame_image")
+
+		flashCatalog := catalogByID["seedance-2.6-flash-am"]
+		assert.Equal(t, map[string]any{"en-US": "Seedance 2.6 Flash", "zh-CN": "Seedance 2.6 Flash"}, flashCatalog["display_name"])
+		assert.Empty(t, flashCatalog["rules"])
 	})
 }
 
