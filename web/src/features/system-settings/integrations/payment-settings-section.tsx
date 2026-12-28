@@ -87,6 +87,10 @@ import {
   type WaffoPancakeSettingsValues,
 } from './waffo-pancake-settings-section'
 import {
+  RivoSettingsSection,
+  type RivoSettingsValues,
+} from './rivo-settings-section'
+import {
   type PayMethod,
   WaffoSettingsSection,
   type WaffoSettingsValues,
@@ -191,13 +195,40 @@ const paymentSchema = z.object({
   WaffoPancakeMerchantID: z.string(),
   WaffoPancakePrivateKey: z.string(),
   WaffoPancakeReturnURL: z.string(),
+  RivoEnabled: z.boolean(),
+  RivoSandbox: z.boolean(),
+  RivoMerchantId: z.string(),
+  RivoSecretKey: z.string(),
+  RivoCurrency: z.string(),
+  RivoUnitPrice: z.coerce.number().min(0),
+  RivoMinTopUp: z.coerce.number().min(1),
+  RivoMinAmountVND: z.coerce
+    .number()
+    .int()
+    .min(1, 'Minimum amount must be greater than 0'),
+  RivoMaxAmountVND: z.coerce
+    .number()
+    .int()
+    .min(1, 'Maximum amount must be greater than 0'),
+  RivoNotifyUrl: z.string(),
+  RivoReturnUrl: z.string(),
+}).superRefine((data, ctx) => {
+  if (data.RivoMinAmountVND > data.RivoMaxAmountVND) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['RivoMinAmountVND'],
+      message: 'Minimum amount cannot exceed maximum amount',
+    })
+  }
 })
 
 type PaymentFormValues = z.infer<typeof paymentSchema>
 type WaffoFormFieldValues = Omit<WaffoSettingsValues, 'WaffoPayMethods'>
 type PaymentBaseFormValues = Omit<
   PaymentFormValues,
-  keyof WaffoFormFieldValues | keyof WaffoPancakeSettingsValues
+  | keyof WaffoFormFieldValues
+  | keyof WaffoPancakeSettingsValues
+  | keyof RivoSettingsValues
 >
 
 const CURRENT_COMPLIANCE_TERMS_VERSION = 'v1'
@@ -216,6 +247,7 @@ type PaymentSettingsSectionProps = {
   waffoPancakeDefaultValues: WaffoPancakeSettingsValues
   waffoPancakeProvisionedStoreID?: string
   waffoPancakeProvisionedProductID?: string
+  rivoDefaultValues: RivoSettingsValues
   complianceDefaults: PaymentComplianceDefaults
 }
 
@@ -234,6 +266,7 @@ export function PaymentSettingsSection({
   waffoPancakeDefaultValues,
   waffoPancakeProvisionedStoreID,
   waffoPancakeProvisionedProductID,
+  rivoDefaultValues,
   complianceDefaults,
 }: PaymentSettingsSectionProps) {
   const { t } = useTranslation()
@@ -244,8 +277,14 @@ export function PaymentSettingsSection({
       ...defaultValues,
       ...waffoDefaultValues,
       ...waffoPancakeDefaultValues,
+      ...rivoDefaultValues,
     }),
-    [defaultValues, waffoDefaultValues, waffoPancakeDefaultValues]
+    [
+      defaultValues,
+      waffoDefaultValues,
+      waffoPancakeDefaultValues,
+      rivoDefaultValues,
+    ]
   )
   const initialRef = React.useRef(initialFormValues)
   const defaultsSignature = React.useMemo(
@@ -419,6 +458,22 @@ export function PaymentSettingsSection({
     [setPaymentValue]
   )
 
+  const setRivoValue = React.useCallback(
+    <K extends keyof RivoSettingsValues>(
+      key: K,
+      value: RivoSettingsValues[K]
+    ) => {
+      setPaymentValue(
+        key as keyof PaymentFormValues,
+        value as PaymentFormValues[keyof PaymentFormValues]
+      )
+      if (key === 'RivoMinAmountVND' || key === 'RivoMaxAmountVND') {
+        void form.trigger(['RivoMinAmountVND', 'RivoMaxAmountVND'])
+      }
+    },
+    [form, setPaymentValue]
+  )
+
   React.useEffect(() => {
     const parsedDefaults = JSON.parse(defaultsSignature) as PaymentFormValues
     initialRef.current = parsedDefaults
@@ -475,6 +530,17 @@ export function PaymentSettingsSection({
       WaffoPancakeReturnURL: removeTrailingSlash(
         values.WaffoPancakeReturnURL.trim()
       ),
+      RivoEnabled: values.RivoEnabled,
+      RivoSandbox: values.RivoSandbox,
+      RivoMerchantId: values.RivoMerchantId.trim(),
+      RivoSecretKey: values.RivoSecretKey.trim(),
+      RivoCurrency: values.RivoCurrency.trim() || 'VND',
+      RivoUnitPrice: values.RivoUnitPrice,
+      RivoMinTopUp: values.RivoMinTopUp,
+      RivoMinAmountVND: values.RivoMinAmountVND,
+      RivoMaxAmountVND: values.RivoMaxAmountVND,
+      RivoNotifyUrl: values.RivoNotifyUrl.trim(),
+      RivoReturnUrl: values.RivoReturnUrl.trim(),
     }
 
     const initial = {
@@ -525,6 +591,17 @@ export function PaymentSettingsSection({
       WaffoPancakeReturnURL: removeTrailingSlash(
         initialRef.current.WaffoPancakeReturnURL.trim()
       ),
+      RivoEnabled: initialRef.current.RivoEnabled,
+      RivoSandbox: initialRef.current.RivoSandbox,
+      RivoMerchantId: initialRef.current.RivoMerchantId.trim(),
+      RivoSecretKey: initialRef.current.RivoSecretKey.trim(),
+      RivoCurrency: initialRef.current.RivoCurrency.trim() || 'VND',
+      RivoUnitPrice: initialRef.current.RivoUnitPrice,
+      RivoMinTopUp: initialRef.current.RivoMinTopUp,
+      RivoMinAmountVND: initialRef.current.RivoMinAmountVND,
+      RivoMaxAmountVND: initialRef.current.RivoMaxAmountVND,
+      RivoNotifyUrl: initialRef.current.RivoNotifyUrl.trim(),
+      RivoReturnUrl: initialRef.current.RivoReturnUrl.trim(),
     }
 
     const updates: Array<{ key: string; value: string | number | boolean }> = []
@@ -747,6 +824,56 @@ export function PaymentSettingsSection({
       updates.push({ key: 'WaffoPayMethods', value: sanitized.WaffoPayMethods })
     }
 
+    if (sanitized.RivoEnabled !== initial.RivoEnabled) {
+      updates.push({ key: 'RivoEnabled', value: sanitized.RivoEnabled })
+    }
+
+    if (sanitized.RivoSandbox !== initial.RivoSandbox) {
+      updates.push({ key: 'RivoSandbox', value: sanitized.RivoSandbox })
+    }
+
+    if (sanitized.RivoMerchantId !== initial.RivoMerchantId) {
+      updates.push({ key: 'RivoMerchantId', value: sanitized.RivoMerchantId })
+    }
+
+    if (sanitized.RivoSecretKey) {
+      updates.push({ key: 'RivoSecretKey', value: sanitized.RivoSecretKey })
+    }
+
+    if (sanitized.RivoCurrency !== initial.RivoCurrency) {
+      updates.push({ key: 'RivoCurrency', value: sanitized.RivoCurrency })
+    }
+
+    if (sanitized.RivoUnitPrice !== initial.RivoUnitPrice) {
+      updates.push({ key: 'RivoUnitPrice', value: sanitized.RivoUnitPrice })
+    }
+
+    if (sanitized.RivoMinTopUp !== initial.RivoMinTopUp) {
+      updates.push({ key: 'RivoMinTopUp', value: sanitized.RivoMinTopUp })
+    }
+
+    if (sanitized.RivoMinAmountVND !== initial.RivoMinAmountVND) {
+      updates.push({
+        key: 'RivoMinAmountVND',
+        value: sanitized.RivoMinAmountVND,
+      })
+    }
+
+    if (sanitized.RivoMaxAmountVND !== initial.RivoMaxAmountVND) {
+      updates.push({
+        key: 'RivoMaxAmountVND',
+        value: sanitized.RivoMaxAmountVND,
+      })
+    }
+
+    if (sanitized.RivoNotifyUrl !== initial.RivoNotifyUrl) {
+      updates.push({ key: 'RivoNotifyUrl', value: sanitized.RivoNotifyUrl })
+    }
+
+    if (sanitized.RivoReturnUrl !== initial.RivoReturnUrl) {
+      updates.push({ key: 'RivoReturnUrl', value: sanitized.RivoReturnUrl })
+    }
+
     const hasWaffoPancakeChanges =
       sanitized.WaffoPancakeMerchantID !== initial.WaffoPancakeMerchantID ||
       sanitized.WaffoPancakePrivateKey.length > 0 ||
@@ -844,6 +971,19 @@ export function PaymentSettingsSection({
     WaffoPancakePrivateKey: currentFormValues.WaffoPancakePrivateKey,
     WaffoPancakeReturnURL: currentFormValues.WaffoPancakeReturnURL,
   }
+  const rivoValues: RivoSettingsValues = {
+    RivoEnabled: currentFormValues.RivoEnabled,
+    RivoSandbox: currentFormValues.RivoSandbox,
+    RivoMerchantId: currentFormValues.RivoMerchantId,
+    RivoSecretKey: currentFormValues.RivoSecretKey,
+    RivoCurrency: currentFormValues.RivoCurrency,
+    RivoUnitPrice: currentFormValues.RivoUnitPrice,
+    RivoMinTopUp: currentFormValues.RivoMinTopUp,
+    RivoMinAmountVND: currentFormValues.RivoMinAmountVND,
+    RivoMaxAmountVND: currentFormValues.RivoMaxAmountVND,
+    RivoNotifyUrl: currentFormValues.RivoNotifyUrl,
+    RivoReturnUrl: currentFormValues.RivoReturnUrl,
+  }
 
   return (
     <SettingsSection title={t('Payment Gateway')}>
@@ -926,7 +1066,7 @@ export function PaymentSettingsSection({
           />
           <Tabs defaultValue='general' className='min-w-0'>
             <div className='overflow-x-auto pb-1'>
-              <TabsList className='grid min-w-[50rem] grid-cols-7'>
+              <TabsList className='grid min-w-[56rem] grid-cols-8'>
                 <TabsTrigger value='general'>{t('General')}</TabsTrigger>
                 <TabsTrigger value='epay'>Epay</TabsTrigger>
                 <TabsTrigger value='alipay-native'>支付宝直连</TabsTrigger>
@@ -934,6 +1074,7 @@ export function PaymentSettingsSection({
                 <TabsTrigger value='creem'>Creem</TabsTrigger>
                 <TabsTrigger value='waffo-pancake'>Waffo Pancake</TabsTrigger>
                 <TabsTrigger value='waffo'>Waffo</TabsTrigger>
+                <TabsTrigger value='rivo'>Rivo</TabsTrigger>
               </TabsList>
             </div>
 
@@ -1765,6 +1906,19 @@ export function PaymentSettingsSection({
                 onValueChange={setWaffoValue}
                 payMethods={waffoPayMethods}
                 onPayMethodsChange={setWaffoPayMethods}
+              />
+            </TabsContent>
+
+            <TabsContent value='rivo' className={paymentTabContentClassName}>
+              <RivoSettingsSection
+                values={rivoValues}
+                onValueChange={setRivoValue}
+                errors={{
+                  RivoMinAmountVND:
+                    form.formState.errors.RivoMinAmountVND?.message,
+                  RivoMaxAmountVND:
+                    form.formState.errors.RivoMaxAmountVND?.message,
+                }}
               />
             </TabsContent>
           </Tabs>

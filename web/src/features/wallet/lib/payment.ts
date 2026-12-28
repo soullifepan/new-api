@@ -111,10 +111,18 @@ export function isWaffoPancakePayment(paymentType: string): boolean {
   return paymentType === PAYMENT_TYPES.WAFFO_PANCAKE
 }
 
+/**
+ * Check if payment method is Rivo (VietQR)
+ */
+export function isRivoPayment(paymentType: string): boolean {
+  return paymentType === PAYMENT_TYPES.RIVO
+}
+
 export interface PaymentProcessors {
   regular: (topupAmount: number, paymentType: string) => Promise<boolean>
   waffo: (topupAmount: number, payMethodIndex: number) => Promise<boolean>
   waffoPancake: (topupAmount: number) => Promise<boolean>
+  rivo?: (topupAmount: number) => Promise<boolean>
 }
 
 export async function dispatchSelectedPayment(
@@ -134,7 +142,67 @@ export async function dispatchSelectedPayment(
     return processors.waffoPancake(topupAmount)
   }
 
+  if (isRivoPayment(paymentMethod.type)) {
+    return processors.rivo ? processors.rivo(topupAmount) : false
+  }
+
   return processors.regular(topupAmount, paymentMethod.type)
+}
+
+export interface PaymentChannelLimits {
+  min: number
+  max?: number
+}
+
+/**
+ * Resolve per-channel topup limits so each payment gateway enforces only its
+ * own min/max bounds and never leaks limits (e.g. Rivo VND bounds) to others.
+ */
+export function getPaymentChannelLimits(
+  topupInfo: TopupInfo | null,
+  paymentType: string,
+  methodMinTopup?: number
+): PaymentChannelLimits {
+  const parsedMethodMin = Number(methodMinTopup) || 0
+  if (!topupInfo) {
+    return { min: parsedMethodMin }
+  }
+
+  if (isRivoPayment(paymentType)) {
+    const maxTopup = topupInfo.rivo_max_topup
+    return {
+      min: topupInfo.rivo_min_topup ?? 0,
+      max: maxTopup && maxTopup > 0 ? maxTopup : undefined,
+    }
+  }
+
+  if (paymentType === PAYMENT_TYPES.ALIPAY_NATIVE) {
+    return {
+      min: topupInfo.alipay_native_min_topup ?? 0,
+    }
+  }
+
+  if (isStripePayment(paymentType)) {
+    return {
+      min: Math.max(parsedMethodMin, topupInfo.stripe_min_topup ?? 0),
+    }
+  }
+
+  if (isWaffoPayment(paymentType)) {
+    return {
+      min: Math.max(parsedMethodMin, topupInfo.waffo_min_topup ?? 0),
+    }
+  }
+
+  if (isWaffoPancakePayment(paymentType)) {
+    return {
+      min: Math.max(parsedMethodMin, topupInfo.waffo_pancake_min_topup ?? 0),
+    }
+  }
+
+  return {
+    min: Math.max(parsedMethodMin, topupInfo.min_topup ?? 0),
+  }
 }
 
 /**
@@ -162,6 +230,14 @@ export function getDefaultPaymentType(topupInfo: TopupInfo | null): string {
     return PAYMENT_TYPES.WAFFO_PANCAKE
   }
 
+  if (topupInfo.enable_alipay_native) {
+    return PAYMENT_TYPES.ALIPAY_NATIVE
+  }
+
+  if (topupInfo.enable_rivo_topup) {
+    return PAYMENT_TYPES.RIVO
+  }
+
   return DEFAULT_PAYMENT_TYPE
 }
 
@@ -187,6 +263,14 @@ export function getMinTopupAmount(topupInfo: TopupInfo | null): number {
 
   if (topupInfo.enable_waffo_pancake_topup) {
     return topupInfo.waffo_pancake_min_topup || DEFAULT_MIN_TOPUP
+  }
+
+  if (topupInfo.enable_alipay_native) {
+    return topupInfo.alipay_native_min_topup || DEFAULT_MIN_TOPUP
+  }
+
+  if (topupInfo.enable_rivo_topup) {
+    return topupInfo.rivo_min_topup || DEFAULT_MIN_TOPUP
   }
 
   return DEFAULT_MIN_TOPUP

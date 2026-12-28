@@ -49,6 +49,23 @@ export type AlipayNativePaymentResponse = ApiResponse<
   trade_no?: string
 }
 export type AlipayNativeOrderResponse = ApiResponse<AlipayNativeOrder>
+export type RivoPayment = {
+  trade_no: string
+  out_trade_no?: string
+  qr_code?: string
+  cashier_url?: string
+  bank_account_no?: string
+  bank_name?: string
+  account_name?: string
+  amount?: string
+  currency?: string
+  sandbox?: boolean
+}
+export type RivoOrder = { trade_no: string; status: TopupStatus }
+export type RivoPaymentResponse = ApiResponse<RivoPayment | string> & {
+  trade_no?: string
+}
+export type RivoOrderResponse = ApiResponse<RivoOrder>
 export type PaymentResponse = ApiResponse<Record<string, unknown>> & {
   url?: string
 }
@@ -173,6 +190,22 @@ export interface TopupInfo {
   enable_alipay_native?: boolean
   alipay_native_min_topup?: number
   alipay_native_sandbox?: boolean
+  /** Whether Rivo (VietQR) topup is enabled */
+  enable_rivo_topup?: boolean
+  /** Minimum topup amount for Rivo */
+  rivo_min_topup?: number
+  /** Maximum topup amount for Rivo */
+  rivo_max_topup?: number
+  /** Unit price in VND per quota unit */
+  rivo_unit_price?: number
+  /** Currency code for Rivo (default VND) */
+  rivo_currency?: string
+  /** Whether Rivo is in sandbox mode */
+  rivo_sandbox?: boolean
+  /** Minimum transaction amount in VND */
+  rivo_min_vnd?: number
+  /** Maximum transaction amount in VND */
+  rivo_max_vnd?: number
 }
 
 /**
@@ -282,6 +315,14 @@ export interface TopupRecord {
   trade_no: string
   /** Payment method type */
   payment_method: string
+  /** Payment provider */
+  payment_provider?: string
+  /** Paid currency code (e.g. VND, CNY, USD) */
+  paid_currency?: string
+  /** Paid amount string */
+  paid_amount?: string
+  /** Whether order was paid in sandbox */
+  paid_sandbox?: boolean
   /** Creation timestamp */
   create_time: number
   /** Completion timestamp */

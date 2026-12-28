@@ -34,12 +34,15 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import {
   formatCurrency,
+  formatVndAmount,
   getDiscountLabel,
+  getPaymentChannelLimits,
   getPaymentIcon,
   getMinTopupAmount,
   calculatePresetPricing,
@@ -85,6 +88,12 @@ interface RechargeFormCardProps {
   alipayNativeMinTopup?: number
   alipayNativeSandbox?: boolean
   onAlipayNativeSelect?: () => void
+  enableRivoTopup?: boolean
+  rivoMinTopup?: number
+  rivoMaxTopup?: number
+  rivoSandbox?: boolean
+  onRivoSelect?: () => void
+  isVndPayment?: boolean
 }
 
 export function RechargeFormCard({
@@ -119,8 +128,17 @@ export function RechargeFormCard({
   alipayNativeMinTopup,
   alipayNativeSandbox,
   onAlipayNativeSelect,
+  enableRivoTopup,
+  rivoMinTopup,
+  rivoMaxTopup,
+  rivoSandbox,
+  onRivoSelect,
+  isVndPayment,
 }: RechargeFormCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const formatPayAmount = (value: number) =>
+    isVndPayment ? formatVndAmount(value, locale) : formatCurrency(value)
   const [localAmount, setLocalAmount] = useState(topupAmount.toString())
 
   useEffect(() => {
@@ -143,7 +161,8 @@ export function RechargeFormCard({
     topupInfo?.enable_stripe_topup ||
     enableWaffoTopup ||
     enableWaffoPancakeTopup ||
-    enableAlipayNative
+    enableAlipayNative ||
+    enableRivoTopup
   const hasAnyTopup = hasConfigurableTopup || enableCreemTopup
   const hasStandardPaymentMethods =
     Array.isArray(topupInfo?.pay_methods) && topupInfo.pay_methods.length > 0
@@ -241,6 +260,10 @@ export function RechargeFormCard({
                         preset.discount ||
                         topupInfo?.discount?.[preset.value] ||
                         1.0
+                      const effectivePriceRatio =
+                        isVndPayment && topupInfo?.rivo_unit_price
+                          ? topupInfo.rivo_unit_price
+                          : priceRatio
                       const {
                         displayValue,
                         actualPrice,
@@ -248,7 +271,7 @@ export function RechargeFormCard({
                         hasDiscount,
                       } = calculatePresetPricing(
                         preset.value,
-                        priceRatio,
+                        effectivePriceRatio,
                         discount,
                         usdExchangeRate
                       )
@@ -280,8 +303,8 @@ export function RechargeFormCard({
                                 t={t}
                                 i18nKey='Pay {{amount}} <savings>• Save {{saved}}</savings>'
                                 values={{
-                                  amount: formatCurrency(actualPrice),
-                                  saved: formatCurrency(savedAmount),
+                                  amount: formatPayAmount(actualPrice),
+                                  saved: formatPayAmount(savedAmount),
                                 }}
                                 components={{
                                   savings: <span className='text-green-600' />,
@@ -289,7 +312,7 @@ export function RechargeFormCard({
                               />
                             ) : (
                               t('Pay {{amount}}', {
-                                amount: formatCurrency(actualPrice),
+                                amount: formatPayAmount(actualPrice),
                               })
                             )}
                           </div>
@@ -325,7 +348,7 @@ export function RechargeFormCard({
                       <Skeleton className='h-5 w-16' />
                     ) : (
                       <span className='text-sm font-semibold'>
-                        {formatCurrency(paymentAmount)}
+                        {formatPayAmount(paymentAmount)}
                       </span>
                     )}
                   </div>
@@ -339,18 +362,19 @@ export function RechargeFormCard({
                 {hasStandardPaymentMethods ? (
                   <div className='grid grid-cols-2 gap-1.5 sm:gap-3 lg:grid-cols-3'>
                     {topupInfo?.pay_methods?.map((method) => {
-                      const minTopup = Math.max(
-                        method.min_topup || 0,
-                        getMinTopupAmount(topupInfo)
+                      const { min: methodMinTopup } = getPaymentChannelLimits(
+                        topupInfo,
+                        method.type,
+                        method.min_topup
                       )
-                      const disabled = minTopup > topupAmount
+                      const disabled = methodMinTopup > topupAmount
                       const disabledReason = disabled
                         ? t('Minimum topup amount: {{amount}}', {
-                            amount: minTopup,
+                            amount: methodMinTopup,
                           })
                         : undefined
                       const disabledLabel = disabled
-                        ? `${t('Minimum:')} ${minTopup}`
+                        ? `${t('Minimum:')} ${methodMinTopup}`
                         : undefined
 
                       const button = (
@@ -430,9 +454,88 @@ export function RechargeFormCard({
                     </span>
                   </Button>
                 )}
+                {enableRivoTopup &&
+                  onRivoSelect &&
+                  (() => {
+                    const rivoMin = rivoMinTopup ?? topupInfo?.rivo_min_topup ?? 0
+                    const rivoMax = rivoMaxTopup ?? topupInfo?.rivo_max_topup ?? 0
+                    const rivoMinVnd = topupInfo?.rivo_min_vnd ?? 0
+                    const rivoMaxVnd = topupInfo?.rivo_max_vnd ?? 0
+                    const belowMin = rivoMin > topupAmount
+                    const aboveMax = rivoMax > 0 && topupAmount > rivoMax
+                    const rivoDisabled = belowMin || aboveMax
+                    let disabledReason: string | undefined
+                    let disabledLabel: string | undefined
+                    if (belowMin) {
+                      const vndSuffix =
+                        rivoMinVnd > 0
+                          ? ` (${formatVndAmount(rivoMinVnd, locale)})`
+                          : ''
+                      disabledReason = `${t('Minimum topup amount: {{amount}}', {
+                        amount: rivoMin,
+                      })}${vndSuffix}`
+                      disabledLabel = `${t('Minimum:')} ${rivoMin}`
+                    } else if (aboveMax) {
+                      const vndSuffix =
+                        rivoMaxVnd > 0
+                          ? ` (${formatVndAmount(rivoMaxVnd, locale)})`
+                          : ''
+                      disabledReason = `${t('Maximum topup amount: {{amount}}', {
+                        amount: rivoMax,
+                      })}${vndSuffix}`
+                      disabledLabel = `${t('Maximum:')} ${rivoMax}`
+                    }
+
+                    const rivoSubLabel =
+                      disabledLabel ??
+                      (rivoSandbox ? t('Rivo sandbox') : undefined)
+
+                    const button = (
+                      <Button
+                        variant='outline'
+                        onClick={onRivoSelect}
+                        disabled={rivoDisabled || !!paymentLoading}
+                        title={disabledReason}
+                        aria-label={
+                          disabledReason
+                            ? `${t('Rivo (VietQR)')}. ${disabledReason}`
+                            : t('Rivo (VietQR)')
+                        }
+                        className='min-h-14 w-full justify-start gap-2 rounded-lg px-3 py-2 text-left'
+                      >
+                        <span aria-hidden='true'>
+                          {paymentLoading === 'rivo' ? (
+                            <Loader2 className='h-4 w-4 animate-spin' />
+                          ) : (
+                            getPaymentIcon('rivo', 'h-4 w-4')
+                          )}
+                        </span>
+                        <span className='flex min-w-0 flex-col items-start gap-0.5'>
+                          <span>{t('Rivo (VietQR)')}</span>
+                          {rivoSubLabel && (
+                            <span className='text-muted-foreground text-[11px] font-normal'>
+                              {rivoSubLabel}
+                            </span>
+                          )}
+                        </span>
+                      </Button>
+                    )
+
+                    return rivoDisabled ? (
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger render={button} />
+                          <TooltipContent>{disabledReason}</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    ) : (
+                      button
+                    )
+                  })()}
                 {!hasStandardPaymentMethods &&
                   !hasWaffoPaymentMethods &&
-                  !(enableAlipayNative && onAlipayNativeSelect) && (
+                  !(enableAlipayNative && onAlipayNativeSelect) &&
+                  !(enableRivoTopup && onRivoSelect) && (
                     <Alert>
                       <AlertDescription>
                         {t(

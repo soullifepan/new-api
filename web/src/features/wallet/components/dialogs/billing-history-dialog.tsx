@@ -45,10 +45,12 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 
 import { useBillingHistory } from '../../hooks/use-billing-history'
+import { formatVndAmount, isRivoPayment } from '../../lib'
 import {
   getStatusConfig,
   getPaymentMethodName,
@@ -64,7 +66,8 @@ export function BillingHistoryDialog({
   open,
   onOpenChange,
 }: BillingHistoryDialogProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const {
     records,
     total,
@@ -260,7 +263,10 @@ export function BillingHistoryDialog({
                             {t('Payment')}
                           </Label>
                           <div className='text-sm font-semibold text-red-600'>
-                            {formatNumber(record.money)}
+                            {record.paid_currency?.toUpperCase() === 'VND' ||
+                            isRivoPayment(record.payment_method)
+                              ? formatVndAmount(record.money, locale)
+                              : formatNumber(record.money, locale)}
                           </div>
                         </div>
                       </div>

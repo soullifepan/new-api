@@ -183,6 +183,19 @@ const BILLING_SECTIONS = [
         }}
         waffoPancakeProvisionedStoreID={settings.WaffoPancakeStoreID ?? ''}
         waffoPancakeProvisionedProductID={settings.WaffoPancakeProductID ?? ''}
+        rivoDefaultValues={{
+          RivoEnabled: settings.RivoEnabled ?? false,
+          RivoSandbox: settings.RivoSandbox ?? false,
+          RivoMerchantId: settings.RivoMerchantId ?? '',
+          RivoSecretKey: settings.RivoSecretKey ?? '',
+          RivoCurrency: settings.RivoCurrency || 'VND',
+          RivoUnitPrice: settings.RivoUnitPrice ?? 25500,
+          RivoMinTopUp: settings.RivoMinTopUp ?? 20,
+          RivoMinAmountVND: settings.RivoMinAmountVND ?? 500000,
+          RivoMaxAmountVND: settings.RivoMaxAmountVND ?? 299000000,
+          RivoNotifyUrl: settings.RivoNotifyUrl ?? '',
+          RivoReturnUrl: settings.RivoReturnUrl ?? '',
+        }}
         complianceDefaults={{
           confirmed: settings['payment_setting.compliance_confirmed'] ?? false,
           termsVersion:
