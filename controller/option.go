@@ -409,6 +409,26 @@ func UpdateOption(c *gin.Context) {
 			common.ApiError(c, err)
 			return
 		}
+	case "RivoCurrency":
+		normalized := strings.ToUpper(strings.TrimSpace(option.Value.(string)))
+		if normalized != "VND" {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
+		option.Value = "VND"
+	case "RivoSecretKey":
+		trimmed := strings.TrimSpace(option.Value.(string))
+		if trimmed == "" {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
+		option.Value = trimmed
+	case "RivoMinAmountVND", "RivoMaxAmountVND":
+		parsed, parseErr := strconv.ParseInt(strings.TrimSpace(option.Value.(string)), 10, 64)
+		if parseErr != nil || parsed <= 0 {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
 	case "console_setting.uptime_kuma_groups":
 		err = console_setting.ValidateConsoleSettings(option.Value.(string), "UptimeKumaGroups")
 		if err != nil {

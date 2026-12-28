@@ -23,6 +23,7 @@ func RegisterScheduledSystemTasks() {
 	service.RegisterSystemTaskHandler(midjourneyPollHandler{})
 	service.RegisterSystemTaskHandler(asyncTaskPollHandler{})
 	service.RegisterSystemTaskHandler(alipayNativeReconcileHandler{})
+	service.RegisterSystemTaskHandler(rivoReconcileHandler{})
 	service.RegisterSystemTaskHandler(systemTaskCleanupHandler{})
 }
 

@@ -84,6 +84,19 @@ function PaymentFixture(props: { values: PaymentValues }) {
           WaffoPancakePrivateKey: '',
           WaffoPancakeReturnURL: '',
         }}
+        rivoDefaultValues={{
+          RivoEnabled: false,
+          RivoSandbox: false,
+          RivoMerchantId: '',
+          RivoSecretKey: '',
+          RivoCurrency: 'VND',
+          RivoUnitPrice: 25500,
+          RivoMinTopUp: 20,
+          RivoMinAmountVND: 500000,
+          RivoMaxAmountVND: 299000000,
+          RivoNotifyUrl: '',
+          RivoReturnUrl: '',
+        }}
         complianceDefaults={{
           confirmed: true,
           termsVersion: 'v1',
@@ -195,5 +208,79 @@ describe('Epay signature type', () => {
       })
     )
     expect(request).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Rivo single-transaction VND limits', () => {
+  async function openRivoTab() {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <PaymentFixture values={defaults} />
+      </QueryClientProvider>
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('tab', { name: 'Rivo' }))
+    return user
+  }
+
+  it('saves updated Rivo min and max VND limits', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = await openRivoTab()
+
+    const minInput = screen.getByLabelText(
+      'Minimum single-transaction amount (VND)'
+    )
+    const maxInput = screen.getByLabelText(
+      'Maximum single-transaction amount (VND)'
+    )
+    expect(minInput).toHaveValue(500000)
+    expect(maxInput).toHaveValue(299000000)
+
+    await user.clear(minInput)
+    await user.type(minInput, '100000')
+    await user.clear(maxInput)
+    await user.type(maxInput, '5000000')
+
+    await user.click(screen.getByRole('button', { name: 'Save all settings' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    expect(request.mock.calls.map((call) => call[1])).toEqual([
+      { key: 'RivoMinAmountVND', value: 100000 },
+      { key: 'RivoMaxAmountVND', value: 5000000 },
+    ])
+  })
+
+  it('rejects saving when minimum VND amount exceeds maximum VND amount', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = await openRivoTab()
+
+    const minInput = screen.getByLabelText(
+      'Minimum single-transaction amount (VND)'
+    )
+    const maxInput = screen.getByLabelText(
+      'Maximum single-transaction amount (VND)'
+    )
+
+    await user.clear(maxInput)
+    await user.type(maxInput, '100000')
+    await user.clear(minInput)
+    await user.type(minInput, '200000')
+
+    await user.click(screen.getByRole('button', { name: 'Save all settings' }))
+
+    expect(
+      await screen.findByText('Minimum amount cannot exceed maximum amount')
+    ).toBeVisible()
+    expect(request).not.toHaveBeenCalled()
   })
 })

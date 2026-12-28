@@ -113,3 +113,19 @@ func isEpayWebhookConfigured() bool {
 func isEpayWebhookEnabled() bool {
 	return isEpayTopUpEnabled()
 }
+
+func isRivoWebhookConfigured() bool {
+	return strings.TrimSpace(setting.RivoMerchantId) != "" &&
+		strings.TrimSpace(setting.RivoSecretKey) != ""
+}
+
+func isRivoTopUpEnabled() bool {
+	if !isPaymentComplianceConfirmed() || !setting.RivoEnabled {
+		return false
+	}
+	return isRivoWebhookConfigured() && isFinitePositive(setting.RivoUnitPrice)
+}
+
+func isRivoWebhookEnabled() bool {
+	return isPaymentComplianceConfirmed() && isRivoWebhookConfigured()
+}

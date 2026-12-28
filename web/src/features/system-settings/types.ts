@@ -355,6 +355,17 @@ export type BillingSettings = {
   // section (saved via /api/option/waffo-pancake/save).
   WaffoPancakeStoreID: string
   WaffoPancakeProductID: string
+  RivoEnabled: boolean
+  RivoSandbox: boolean
+  RivoMerchantId: string
+  RivoSecretKey: string
+  RivoCurrency: string
+  RivoUnitPrice: number
+  RivoMinTopUp: number
+  RivoMinAmountVND: number
+  RivoMaxAmountVND: number
+  RivoNotifyUrl: string
+  RivoReturnUrl: string
   'checkin_setting.enabled': boolean
   'checkin_setting.min_quota': number
   'checkin_setting.max_quota': number

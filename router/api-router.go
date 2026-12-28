@@ -104,6 +104,7 @@ func SetApiRouter(router *gin.Engine) {
 		// in Pancake's matching webhook slot; handler enforces env match.
 		apiRouter.POST("/waffo-pancake/webhook/:env", anonymousRequestBodyLimit, controller.WaffoPancakeWebhook)
 		apiRouter.POST("/alipay/notify", anonymousRequestBodyLimit, controller.AlipayNativeNotify)
+		apiRouter.POST("/rivo/webhook", anonymousRequestBodyLimit, controller.RivoWebhook)
 
 		// Universal secure verification routes
 		apiRouter.GET("/verify/methods", middleware.UserAuth(), middleware.DisableCache(), controller.GetVerificationMethods)
@@ -171,6 +172,9 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.POST("/alipay/amount", middleware.UserCriticalRateLimit("alipay-native-amount"), controller.RequestAlipayNativeAmount)
 				selfRoute.POST("/alipay/pay", middleware.UserCriticalRateLimit("alipay-native-pay"), controller.RequestAlipayNativePay)
 				selfRoute.GET("/alipay/order/:trade_no", middleware.UserPollingRateLimit("alipay-native-order"), controller.GetAlipayNativeOrder)
+				selfRoute.POST("/rivo/amount", middleware.UserCriticalRateLimit("rivo-amount"), controller.RequestRivoAmount)
+				selfRoute.POST("/rivo/pay", middleware.UserCriticalRateLimit("rivo-pay"), controller.RequestRivoPay)
+				selfRoute.GET("/rivo/order/:trade_no", middleware.UserPollingRateLimit("rivo-order"), controller.GetRivoOrder)
 				selfRoute.POST("/aff_transfer", middleware.UserCriticalRateLimit("aff-transfer"), controller.TransferAffQuota)
 				selfRoute.PUT("/setting", controller.UpdateUserSetting)
 

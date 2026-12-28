@@ -12,6 +12,34 @@ const nanoBananaModels = new Map([
   ["nano-banana-pro-ext-am", { upstream: "gemini-3-pro-image-preview", resolutions: ["1k", "2k", "4k"], maxImages: 1 }],
   ["nano-banana-2-lite-ext-am", { upstream: "gemini-3.1-flash-lite-image-ext", resolutions: ["1k"], maxImages: 4 }],
 ]);
+const nanoBanana3Official = "nano-banana-3-am";
+const nanoBanana3Ext = "nano-banana-3-ext-am";
+const nanoBanana3OfficialCredits = { "1k": 0.2688, "2k": 0.4032, "4k": 0.9072, "8k": 2.7216, svg: 0.4 };
+const seedream55Model = "seedream-5-5-am";
+const seedream55FourKSizes = {
+  auto: "2880x2880",
+  "1:1": "2880x2880",
+  "16:9": "3840x2160",
+  "9:16": "2160x3840",
+  "4:3": "3264x2448",
+  "3:4": "2448x3264",
+  "3:2": "3504x2336",
+  "2:3": "2336x3504",
+  "21:9": "4368x1872",
+  "2:1": "4064x2032",
+  "1:2": "2032x4064",
+};
+const museImage2ExtModel = "muse-image-2-ext-am";
+const museImageLanguages = new Set(["zh", "en", "ja", "ko", "ru", "fr", "de", "id", "pt", "es"]);
+const flux3Models = new Map([
+  ["flux-3-image-am", "flux-3-image"],
+  ["flux-3-image-klein-am", "flux-3-image-klein"],
+]);
+const flux3Ratios = new Set(["auto", "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2", "9:21"]);
+const qwen3Models = new Map([
+  ["qwen-image-3.0-am", "qwen-image-3.0"],
+  ["qwen-image-3.0-pro-am", "qwen-image-3.0-pro"],
+]);
 const nanoBananaRatios = new Set(["auto", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]);
 const nanoBanana2Ratios = new Set([...nanoBananaRatios, "1:4", "4:1", "1:8", "8:1"]);
 const nanoBananaFields = new Set(["model", "prompt", "size", "resolution", "n", "image_urls", "nsfw_check", "official_fallback", "google_search", "google_image_search"]);
@@ -156,7 +184,7 @@ export const meta = {
     en: "AM asynchronous image generation tasks",
     zh: "AM 异步图片生成任务",
   },
-  version: "0.13.0",
+  version: "0.14.0",
   author: { name: "Tapcomfy" },
   fetchMode: "per_task",
   usageProfiles: (function () {
@@ -202,6 +230,13 @@ export const meta = {
       images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Image generation unit price", zh: "图片生成单价" } },
       resolution: { enum: ["1k", "2k", "4k"], description: { en: "Output resolution", zh: "输出分辨率" } },
     },
+    "nano-banana-3-am": {
+      upstream_credits: { type: "number", unit: "credit", description: { en: "Image generation credit unit price", zh: "图片生成积分单价" } },
+    },
+    "nano-banana-3-ext-am": {
+      images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Image generation unit price", zh: "图片生成单价" } },
+      resolution: { enum: ["1k", "2k", "4k", "8k"], description: { en: "Output resolution", zh: "输出分辨率" } },
+    },
     "nano-banana-ext-am": {
       images: { type: "number", unit: "count", description: { en: "Requested images, replaced by successful output count at completion.", zh: "提交时请求张数，完成后按实际成功张数结算。" } },
       resolution: { enum: ["1k"], description: { en: "Validated output resolution tier.", zh: "已校验的输出分辨率档位。" } },
@@ -236,6 +271,32 @@ export const meta = {
       standard_images: { type: "number", unit: "count", description: { en: "Standard-mode output image count.", zh: "标准模式输出图片数量。" } },
       layer_images: { type: "number", unit: "count", description: { en: "Layer-decomposition output image count.", zh: "图层拆分输出图片数量。" } },
       reference_images: { type: "number", unit: "count", description: { en: "Total validated input reference image count.", zh: "已校验的输入参考图总数。" } },
+    },
+    "seedream-5-5-am": {
+      resolution: { enum: ["1k", "2k", "4k"], description: { en: "Output resolution", zh: "输出分辨率" } },
+      standard_images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Standard image generation unit price", zh: "标准图片生成单价" } },
+      layer_images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Layer decomposition image unit price", zh: "图层拆解图片单价" } },
+      reference_images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Reference image input unit price", zh: "参考图输入单价" } },
+    },
+    "muse-image-2-ext-am": {
+      images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Image generation unit price", zh: "图片生成单价" } },
+      resolution: { enum: ["1k", "2k"], description: { en: "Output resolution", zh: "输出分辨率" } },
+    },
+    "flux-3-image-am": {
+      images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Image generation unit price", zh: "图片生成单价" } },
+      resolution: { enum: ["768sq", "1k", "1.5k", "2k", "4k"], description: { en: "Output resolution", zh: "输出分辨率" } },
+    },
+    "flux-3-image-klein-am": {
+      images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Image generation unit price", zh: "图片生成单价" } },
+      resolution: { enum: ["768sq", "1k", "1.5k", "2k", "4k"], description: { en: "Output resolution", zh: "输出分辨率" } },
+    },
+    "qwen-image-3.0-am": {
+      images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Image generation unit price", zh: "图片生成单价" } },
+      resolution: { enum: ["1k", "2k"], description: { en: "Output resolution", zh: "输出分辨率" } },
+    },
+    "qwen-image-3.0-pro-am": {
+      images: { type: "number", unit: "count", unitLabel: { en: "image", zh: "张" }, description: { en: "Image generation unit price", zh: "图片生成单价" } },
+      resolution: { enum: ["1k", "2k"], description: { en: "Output resolution", zh: "输出分辨率" } },
     },
     "z-image-turbo-am": {
       images: { type: "number", unit: "count", description: { en: "Fixed requested output count.", zh: "固定的请求输出数量。" } },
@@ -274,6 +335,19 @@ export const meta = {
       { label: "2K · 1 image", facts: { images: 1, resolution: "2k" } },
       { label: "4K · 1 image", facts: { images: 1, resolution: "4k" } },
     ],
+    "nano-banana-3-am": [
+      { label: "1K · 1 image (estimate)", facts: { upstream_credits: 0.2688 } },
+      { label: "2K · 1 image (estimate)", facts: { upstream_credits: 0.4032 } },
+      { label: "4K · 1 image (estimate)", facts: { upstream_credits: 0.9072 } },
+      { label: "8K · 1 image (estimate)", facts: { upstream_credits: 2.7216 } },
+      { label: "SVG · 1 task (estimate)", facts: { upstream_credits: 0.4 } },
+    ],
+    "nano-banana-3-ext-am": [
+      { label: "1K · 1 image", facts: { images: 1, resolution: "1k" } },
+      { label: "2K · 1 image", facts: { images: 1, resolution: "2k" } },
+      { label: "4K · 1 image", facts: { images: 1, resolution: "4k" } },
+      { label: "8K · 1 image", facts: { images: 1, resolution: "8k" } },
+    ],
     "nano-banana-ext-am": [{ label: "1K · 1 image", facts: { images: 1, resolution: "1k" } }],
     "nano-banana-2-ext-am": [
       { label: "0.5K · 1 image", facts: { images: 1, resolution: "0.5k" } },
@@ -289,6 +363,41 @@ export const meta = {
     "nano-banana-2-lite-ext-am": [{ label: "1K · 1 image", facts: { images: 1, resolution: "1k" } }, { label: "1K · 4 images", facts: { images: 4, resolution: "1k" } }],
     "seedream-5-0-lite-am": [{ label: "2K · 1 image", facts: { images: 1, resolution: "2k", input_images: 0 } }],
     "seedream-5-0-pro-am": [{ label: "Standard · 1K", facts: { resolution: "1k", standard_images: 1, layer_images: 0, reference_images: 0 } }, { label: "Standard · 1.5K", facts: { resolution: "1.5k", standard_images: 1, layer_images: 0, reference_images: 0 } }, { label: "Standard · 2K", facts: { resolution: "2k", standard_images: 1, layer_images: 0, reference_images: 0 } }, { label: "Layer · 1K", facts: { resolution: "1k", standard_images: 0, layer_images: 17, reference_images: 1 } }, { label: "Layer · 1.5K", facts: { resolution: "1.5k", standard_images: 0, layer_images: 17, reference_images: 1 } }, { label: "Layer · 2K", facts: { resolution: "2k", standard_images: 0, layer_images: 17, reference_images: 1 } }],
+    "seedream-5-5-am": [
+      { label: "Standard · 1K", facts: { resolution: "1k", standard_images: 1, layer_images: 0, reference_images: 0 } },
+      { label: "Standard · 2K", facts: { resolution: "2k", standard_images: 1, layer_images: 0, reference_images: 0 } },
+      { label: "Standard · 4K", facts: { resolution: "4k", standard_images: 1, layer_images: 0, reference_images: 0 } },
+      { label: "Layer · 1K · 30 images", facts: { resolution: "1k", standard_images: 0, layer_images: 30, reference_images: 1 } },
+      { label: "Layer · 2K · 30 images", facts: { resolution: "2k", standard_images: 0, layer_images: 30, reference_images: 1 } },
+    ],
+    "muse-image-2-ext-am": [
+      { label: "1K · 1 image", facts: { images: 1, resolution: "1k" } },
+      { label: "2K · 1 image", facts: { images: 1, resolution: "2k" } },
+    ],
+    "flux-3-image-am": [
+      { label: "768SQ · 1 image", facts: { images: 1, resolution: "768sq" } },
+      { label: "1K · 1 image", facts: { images: 1, resolution: "1k" } },
+      { label: "1.5K · 1 image", facts: { images: 1, resolution: "1.5k" } },
+      { label: "2K · 1 image", facts: { images: 1, resolution: "2k" } },
+      { label: "4K · 1 image", facts: { images: 1, resolution: "4k" } },
+    ],
+    "flux-3-image-klein-am": [
+      { label: "768SQ · 1 image", facts: { images: 1, resolution: "768sq" } },
+      { label: "1K · 1 image", facts: { images: 1, resolution: "1k" } },
+      { label: "1.5K · 1 image", facts: { images: 1, resolution: "1.5k" } },
+      { label: "2K · 1 image", facts: { images: 1, resolution: "2k" } },
+      { label: "4K · 1 image", facts: { images: 1, resolution: "4k" } },
+    ],
+    "qwen-image-3.0-am": [
+      { label: "1K · 1 image", facts: { images: 1, resolution: "1k" } },
+      { label: "2K · 1 image", facts: { images: 1, resolution: "2k" } },
+      { label: "2K · 6 images", facts: { images: 6, resolution: "2k" } },
+    ],
+    "qwen-image-3.0-pro-am": [
+      { label: "1K · 1 image", facts: { images: 1, resolution: "1k" } },
+      { label: "2K · 1 image", facts: { images: 1, resolution: "2k" } },
+      { label: "2K · 6 images", facts: { images: 6, resolution: "2k" } },
+    ],
     "z-image-turbo-am": [{ label: "1K · 1 image", facts: { images: 1, resolution: "1k", prompt_extend: false } }],
     };
     return Object.keys(schemas).map(function (model) {
@@ -310,6 +419,8 @@ export const meta = {
     "nano-banana-2-lite-am",
     "nano-banana-2-1-am",
     "nano-banana-2-1-ext-am",
+    nanoBanana3Official,
+    nanoBanana3Ext,
     "nano-banana-ext-am",
     "nano-banana-2-ext-am",
     "nano-banana-pro-ext-am",
@@ -318,6 +429,10 @@ export const meta = {
     "gpt-image-2-official-am",
     "seedream-5-0-lite-am",
     "seedream-5-0-pro-am",
+    seedream55Model,
+    museImage2ExtModel,
+    ...flux3Models.keys(),
+    ...qwen3Models.keys(),
     "z-image-turbo-am",
   ],
   routes: [
@@ -325,9 +440,14 @@ export const meta = {
       "gpt-image-2.5-ext-am", "gpt-image-2.5-flare-am", "gpt-image-2.5-sunburst-am",
       "gpt-image-2.6-flare-am", "gpt-image-2.6-sunburst-am", "gpt-image-2.6-ext-am",
       "nano-banana-am", "nano-banana-2-am", "nano-banana-pro-am", "nano-banana-2-lite-am",
-      "nano-banana-2-1-am", "nano-banana-2-1-ext-am", "nano-banana-ext-am", "nano-banana-2-ext-am",
-      "nano-banana-pro-ext-am", "nano-banana-2-lite-ext-am", "gpt-image-2-am", "gpt-image-2-official-am",
-      "seedream-5-0-lite-am", "seedream-5-0-pro-am", "z-image-turbo-am",
+      "nano-banana-2-1-am", "nano-banana-2-1-ext-am", "nano-banana-3-am", "nano-banana-3-ext-am",
+      "nano-banana-ext-am", "nano-banana-2-ext-am", "nano-banana-pro-ext-am", "nano-banana-2-lite-ext-am",
+      "gpt-image-2-am", "gpt-image-2-official-am",
+      "seedream-5-0-lite-am", "seedream-5-0-pro-am", "seedream-5-5-am",
+      "muse-image-2-ext-am",
+      "flux-3-image-am", "flux-3-image-klein-am",
+      "qwen-image-3.0-am", "qwen-image-3.0-pro-am",
+      "z-image-turbo-am",
     ], decode: "decodeStudioSubmit", render: "renderStudioSubmitted" },
     { method: "GET", path: "/studio/v1/tasks/:task_id", type: "query", render: "renderStudioTask" },
   ],
@@ -339,6 +459,8 @@ const GPT_26_EXT_RATIOS = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:
 const NB_RATIOS_11 = ["auto", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
 const NB_RATIOS_15 = [...NB_RATIOS_11, "1:4", "4:1", "1:8", "8:1"];
 const SEEDREAM_RATIOS = ["auto", "1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "2:1", "1:2", "21:9"];
+const MUSE_IMAGE_RATIOS = ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"];
+const FLUX3_RATIOS = ["auto", "1:1", "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2", "9:21"];
 const ZIMAGE_RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"];
 
 function intRange(min, max) {
@@ -450,6 +572,50 @@ const IMAGE_CATALOG_SPECS = {
   "nano-banana-2-ext-am": { resolutions: ["0.5K", "1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [] },
   "nano-banana-2-1-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1, 2, 3, 4], maxImages: 14, extraParams: [] },
   "nano-banana-2-1-ext-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-3-am": {
+    resolutions: ["1K", "2K", "4K", "8K"], ratios: NB_RATIOS_15, quantities: [1, 2, 3, 4], maxImages: 14,
+    capabilities: ["text_to_image", "image_to_image", "image_inpainting", "image_upscale", "image_layer_decomposition"],
+    capabilityInputSlots: {
+      text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
+      image_to_image: { images: { min: 1, max: 14 }, text: { required: true } },
+      image_inpainting: { images: { min: 1, max: 14 }, mask: { min: 1, max: 1 }, text: { required: true } },
+      image_upscale: { images: { min: 1, max: 14 }, text: { required: false } },
+      image_layer_decomposition: { images: { min: 1, max: 1 }, text: { required: true } },
+    },
+    extraParams: [
+      { key: "thinking_level", type: "enum", default: "medium", options: ["minimal", "medium", "high"], label: { "en-US": "Thinking Level", "zh-CN": "推理深度" } },
+      { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg", "svg"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "media_resolution", type: "enum", default: "high", options: ["low", "medium", "high", "ultra_high"], label: { "en-US": "Media Resolution", "zh-CN": "参考图细节" } },
+      { key: "task", type: "enum", default: "", options: ["", "upscale", "svg"], label: { "en-US": "Task Mode", "zh-CN": "任务模式" } },
+      { key: "layer_decomposition", type: "boolean", default: false, label: { "en-US": "Layer Decomposition", "zh-CN": "图层拆解" } },
+      { key: "google_search", type: "boolean", default: false, label: { "en-US": "Google Web Search", "zh-CN": "网页搜索" } },
+      { key: "google_image_search", type: "boolean", default: false, label: { "en-US": "Google Image Search", "zh-CN": "图片搜索" } },
+      { key: "system_instruction", type: "string", default: "", label: { "en-US": "System Instruction", "zh-CN": "系统指令" } },
+      { key: "mask_url", type: "string", default: "", label: { "en-US": "Mask URL", "zh-CN": "遮罩 URL" } },
+    ],
+  },
+  "nano-banana-3-ext-am": {
+    resolutions: ["1K", "2K", "4K", "8K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14,
+    capabilities: ["text_to_image", "image_to_image", "image_upscale", "image_layer_decomposition"],
+    capabilityInputSlots: {
+      text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
+      image_to_image: { images: { min: 1, max: 14 }, text: { required: true } },
+      image_upscale: { images: { min: 1, max: 14 }, text: { required: false } },
+      image_layer_decomposition: { images: { min: 0, max: 14 }, text: { required: true } },
+    },
+    extraParams: [
+      { key: "thinking_level", type: "enum", default: "medium", options: ["minimal", "medium", "high"], label: { "en-US": "Thinking Level", "zh-CN": "推理深度" } },
+      { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg", "svg"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "media_resolution", type: "enum", default: "high", options: ["low", "medium", "high", "ultra_high"], label: { "en-US": "Media Resolution", "zh-CN": "参考图细节" } },
+      { key: "generation_type", type: "enum", default: "", options: ["", "upscale", "svg_layering"], label: { "en-US": "Generation Type", "zh-CN": "生成模式" } },
+      { key: "layer_decomposition", type: "boolean", default: false, label: { "en-US": "Layer Decomposition", "zh-CN": "图层拆解" } },
+      { key: "google_search", type: "boolean", default: false, label: { "en-US": "Google Web Search", "zh-CN": "网页搜索" } },
+      { key: "image_search", type: "boolean", default: false, label: { "en-US": "Image Search", "zh-CN": "图片搜索" } },
+      { key: "system_instruction", type: "string", default: "", label: { "en-US": "System Instruction", "zh-CN": "系统指令" } },
+    ],
+  },
   "nano-banana-pro-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_11, quantities: [1], maxImages: 14, extraParams: [] },
   "nano-banana-pro-ext-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_11, quantities: [1], maxImages: 14, extraParams: [] },
   "nano-banana-2-lite-am": { resolutions: ["1K"], ratios: NB_RATIOS_11, quantities: [1, 2, 3, 4], maxImages: 14, extraParams: [] },
@@ -470,6 +636,65 @@ const IMAGE_CATALOG_SPECS = {
       image_layer_decomposition: { images: { min: 1, max: 1 }, text: { required: false } },
     },
     extraParams: [],
+  },
+  "seedream-5-5-am": {
+    resolutions: ["2K", "1K", "1.5K", "4K"], ratios: SEEDREAM_RATIOS, quantities: [1], maxImages: 10,
+    capabilities: ["text_to_image", "image_to_image", "image_layer_decomposition"],
+    capabilityInputSlots: {
+      text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
+      image_to_image: { images: { min: 1, max: 10 }, text: { required: true } },
+      image_layer_decomposition: { images: { min: 1, max: 1 }, text: { required: false } },
+    },
+    extraParams: [
+      { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
+      { key: "output_format", type: "enum", default: "png", options: ["png", "jpeg"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+      { key: "layer_decomposition", type: "boolean", default: false, label: { "en-US": "Layer Decomposition", "zh-CN": "图层拆解" } },
+      { key: "layer_decomposition_options", type: "object", label: { "en-US": "Layer Decomposition Options", "zh-CN": "图层拆解配置" } },
+      { key: "watermark", type: "boolean", default: false, label: { "en-US": "Watermark", "zh-CN": "添加水印" } },
+    ],
+  },
+  "muse-image-2-ext-am": {
+    resolutions: ["1K", "2K"], ratios: MUSE_IMAGE_RATIOS, quantities: [1], maxImages: 10,
+    capabilities: ["text_to_image", "image_to_image"],
+    extraParams: [
+      { key: "language", type: "enum", default: "", options: ["", "zh", "en", "ja", "ko", "ru", "fr", "de", "id", "pt", "es"], label: { "en-US": "Language", "zh-CN": "错误语言" } },
+    ],
+  },
+  "flux-3-image-am": {
+    resolutions: ["1K", "768SQ", "1.5K", "2K", "4K"], ratios: FLUX3_RATIOS, quantities: [1], maxImages: 10,
+    capabilities: ["text_to_image", "image_to_image"],
+    extraParams: [
+      { key: "safety_tolerance", type: "number", default: 2, min: 0, max: 4, step: 1, label: { "en-US": "Safety Tolerance", "zh-CN": "安全容忍度" } },
+      { key: "grounding", type: "boolean", default: true, label: { "en-US": "Web Grounding", "zh-CN": "联网搜索" } },
+    ],
+  },
+  "flux-3-image-klein-am": {
+    resolutions: ["1K", "768SQ", "1.5K", "2K", "4K"], ratios: FLUX3_RATIOS, quantities: [1], maxImages: 10,
+    capabilities: ["text_to_image", "image_to_image"],
+    extraParams: [
+      { key: "safety_tolerance", type: "number", default: 2, min: 0, max: 4, step: 1, label: { "en-US": "Safety Tolerance", "zh-CN": "安全容忍度" } },
+      { key: "seed", type: "number", min: 0, max: 4294967295, step: 1, label: { "en-US": "Seed", "zh-CN": "随机种子" } },
+      { key: "steps", type: "number", default: 16, min: 1, max: 16, step: 1, label: { "en-US": "Steps", "zh-CN": "生成步数" } },
+      { key: "output_format", type: "enum", default: "jpeg", options: ["jpeg", "png"], label: { "en-US": "Output Format", "zh-CN": "输出格式" } },
+    ],
+  },
+  "qwen-image-3.0-am": {
+    resolutions: ["1K", "2K"], ratios: ZIMAGE_RATIOS, quantities: [1, 2, 3, 4, 5, 6], maxImages: 3,
+    capabilities: ["text_to_image", "image_to_image"],
+    extraParams: [
+      { key: "negative_prompt", type: "string", default: "", label: { "en-US": "Negative Prompt", "zh-CN": "反向提示词" } },
+      { key: "prompt_extend", type: "boolean", default: false, label: { "en-US": "Prompt Extend", "zh-CN": "提示词改写" } },
+      { key: "prompt_extend_mode", type: "enum", default: "", options: ["", "direct", "agent"], label: { "en-US": "Prompt Extend Mode", "zh-CN": "改写模式" } },
+    ],
+  },
+  "qwen-image-3.0-pro-am": {
+    resolutions: ["1K", "2K"], ratios: ZIMAGE_RATIOS, quantities: [1, 2, 3, 4, 5, 6], maxImages: 3,
+    capabilities: ["text_to_image", "image_to_image"],
+    extraParams: [
+      { key: "negative_prompt", type: "string", default: "", label: { "en-US": "Negative Prompt", "zh-CN": "反向提示词" } },
+      { key: "prompt_extend", type: "boolean", default: false, label: { "en-US": "Prompt Extend", "zh-CN": "提示词改写" } },
+      { key: "prompt_extend_mode", type: "enum", default: "", options: ["", "direct", "agent"], label: { "en-US": "Prompt Extend Mode", "zh-CN": "改写模式" } },
+    ],
   },
   "z-image-turbo-am": {
     resolutions: ["1K", "2K"], ratios: ZIMAGE_RATIOS, quantities: [1], maxImages: 0,
@@ -492,14 +717,40 @@ function studioImageCatalogModel(id) {
   if (id.startsWith("nano-banana")) {
     brandId = "google";
     brandName = "Google";
-    enName = "Nano Banana (" + id + ")";
-    zhName = "Nano Banana (" + id + ")";
-    isNew = id.includes("2-1") || id.includes("pro");
+    if (id === nanoBanana3Official) {
+      enName = "Nano Banana 3";
+      zhName = "Nano Banana 3";
+    } else if (id === nanoBanana3Ext) {
+      enName = "Nano Banana 3 Ext";
+      zhName = "Nano Banana 3 Ext";
+    } else {
+      enName = "Nano Banana (" + id + ")";
+      zhName = "Nano Banana (" + id + ")";
+    }
+    isNew = id.includes("2-1") || id.includes("pro") || id.startsWith("nano-banana-3");
   } else if (id.startsWith("seedream")) {
     brandId = "bytedance";
     brandName = "ByteDance";
-    enName = id === "seedream-5-0-pro-am" ? "Seedream 5.0 Pro" : "Seedream 5.0 Lite";
-    zhName = id === "seedream-5-0-pro-am" ? "豆包 Seedream 5.0 Pro" : "豆包 Seedream 5.0 Lite";
+    enName = id === seedream55Model ? "Seedream 5.5" : id === "seedream-5-0-pro-am" ? "Seedream 5.0 Pro" : "Seedream 5.0 Lite";
+    zhName = id === seedream55Model ? "豆包 Seedream 5.5" : id === "seedream-5-0-pro-am" ? "豆包 Seedream 5.0 Pro" : "豆包 Seedream 5.0 Lite";
+    isNew = true;
+  } else if (id === museImage2ExtModel) {
+    brandId = "muse";
+    brandName = "Muse";
+    enName = "Muse Image 2.0 Ext";
+    zhName = "Muse Image 2.0 Ext";
+    isNew = true;
+  } else if (flux3Models.has(id)) {
+    brandId = "bfl";
+    brandName = "Black Forest Labs";
+    enName = id === "flux-3-image-klein-am" ? "FLUX 3 Image Klein" : "FLUX 3 Image";
+    zhName = id === "flux-3-image-klein-am" ? "FLUX 3 Image Klein" : "FLUX 3 Image";
+    isNew = true;
+  } else if (qwen3Models.has(id)) {
+    brandId = "alibaba";
+    brandName = "Alibaba";
+    enName = id === "qwen-image-3.0-pro-am" ? "Qwen Image 3.0 Pro" : "Qwen Image 3.0";
+    zhName = id === "qwen-image-3.0-pro-am" ? "通义千问 Qwen Image 3.0 Pro" : "通义千问 Qwen Image 3.0";
     isNew = true;
   } else if (id === "z-image-turbo-am") {
     brandId = "zhipu";
@@ -676,7 +927,827 @@ function normalizedProSize(value) {
   return { value: width + "x" + height, pixels: pixels };
 }
 
+function isNewV14Model(model) {
+  return model === nanoBanana3Official || model === nanoBanana3Ext || model === seedream55Model || model === museImage2ExtModel || flux3Models.has(model) || qwen3Models.has(model);
+}
+
+function isHttpURL(url) {
+  return /^https?:\/\/[^\s/@]+(?:[/?#][^\s]*)?$/i.test(url);
+}
+
+function base64DecodedBytes(encoded, label) {
+  if (!encoded.length || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) {
+    throw new Error(label + " has invalid Base64 encoding");
+  }
+  const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+  return encoded.length / 4 * 3 - padding;
+}
+
+function validatedURLList(value, name, maxCount, allowDataURL, maxDataBytes) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > maxCount || value.some(function (u) { return !trimmed(u); })) {
+    throw new Error(name + " must contain at most " + maxCount + " non-empty URLs");
+  }
+  let totalBytes = 0;
+  const out = [];
+  for (const raw of value) {
+    const url = raw.trim();
+    if (isHttpURL(url)) {
+      out.push(url);
+      continue;
+    }
+    if (allowDataURL && /^data:/i.test(url)) {
+      const comma = url.indexOf(",");
+      if (comma < 0 || !/;base64$/i.test(url.slice(0, comma))) {
+        throw new Error(name + " must contain HTTP(S) URLs or Base64 Data URLs");
+      }
+      const bytes = base64DecodedBytes(url.slice(comma + 1), name);
+      if (maxDataBytes && bytes > maxDataBytes) {
+        throw new Error(name + " entry exceeds size limit");
+      }
+      totalBytes += bytes;
+      out.push(url);
+      continue;
+    }
+    throw new Error(name + " must contain valid " + (allowDataURL ? "HTTP(S) or Base64 Data URLs" : "HTTP(S) URLs"));
+  }
+  return { urls: out, totalBytes: totalBytes };
+}
+
+function isGIFImageRef(url) {
+  if (/^data:image\/gif;base64,/i.test(url)) return true;
+  if (/^data:/i.test(url)) {
+    const comma = url.indexOf(",");
+    return comma >= 0 && /^R0lGOD/.test(url.slice(comma + 1));
+  }
+  return /\.gif(?:[?#]|$)/i.test(url);
+}
+
+function normalizeNanoBanana3Official(request) {
+  const allowed = new Set([
+    "model", "prompt", "task", "thinking_level", "size", "resolution", "background",
+    "output_format", "mime_type", "n", "image_urls", "media_resolution", "mask_url", "mask",
+    "layer_decomposition", "google_search", "google_image_search", "system_instruction",
+    "video_urls", "document_urls", "nsfw_check",
+  ]);
+  for (const key of Object.keys(request)) {
+    if (!allowed.has(key)) throw new Error("unsupported field for " + nanoBanana3Official + ": " + key);
+  }
+  const task = request.task === undefined ? "" : trimmed(request.task).toLowerCase();
+  if (task && !["upscale", "svg"].includes(task)) throw new Error("task must be upscale or svg");
+  let outputFormat = request.output_format === undefined ? undefined : trimmed(request.output_format).toLowerCase();
+  if (outputFormat === "jpg") outputFormat = "jpeg";
+  if (outputFormat !== undefined && !["png", "jpeg", "svg"].includes(outputFormat)) {
+    throw new Error("output_format must be png, jpeg, or svg");
+  }
+  const mimeType = request.mime_type === undefined ? undefined : trimmed(request.mime_type).toLowerCase();
+  if (mimeType !== undefined && !["image/png", "image/jpeg"].includes(mimeType)) {
+    throw new Error("mime_type must be image/png or image/jpeg");
+  }
+  if (outputFormat && mimeType && ((outputFormat === "png" && mimeType !== "image/png") || (outputFormat === "jpeg" && mimeType !== "image/jpeg") || outputFormat === "svg")) {
+    throw new Error("output_format and mime_type must specify the same format");
+  }
+  const isUpscale = task === "upscale";
+  const isSvg = task === "svg" || outputFormat === "svg";
+  if (isUpscale && isSvg) throw new Error("task upscale cannot be combined with output_format svg");
+  const layerDecomp = request.layer_decomposition === undefined ? false : boolean(request.layer_decomposition, "layer_decomposition");
+  const maskUrl = request.mask_url !== undefined ? trimmed(request.mask_url) : undefined;
+  const maskAlias = request.mask !== undefined ? trimmed(request.mask) : undefined;
+  if (request.mask_url !== undefined && !maskUrl) throw new Error("mask_url must be a non-empty URL");
+  if (request.mask !== undefined && !maskAlias) throw new Error("mask must be a non-empty URL");
+  if (maskUrl && maskAlias && maskUrl !== maskAlias) throw new Error("mask_url and mask must match");
+  const effectiveMask = maskUrl || maskAlias;
+  const isMasked = Boolean(effectiveMask);
+  if (layerDecomp && (isUpscale || isSvg || isMasked)) {
+    throw new Error("layer_decomposition cannot be combined with task or mask_url");
+  }
+  if (isMasked && (isUpscale || isSvg)) {
+    throw new Error("mask_url cannot be combined with task");
+  }
+  const imgResult = validatedURLList(request.image_urls, "image_urls", 14, true, 20 * 1024 * 1024);
+  if (imgResult && imgResult.totalBytes > 64 * 1024 * 1024) {
+    throw new Error("image_urls total size must not exceed 64 MB");
+  }
+  const images = imgResult ? imgResult.urls : undefined;
+  const videoResult = validatedURLList(request.video_urls, "video_urls", 10, false, 0);
+  const docResult = validatedURLList(request.document_urls, "document_urls", 10, false, 0);
+  const hasMultimodal = Boolean((videoResult && videoResult.urls.length) || (docResult && docResult.urls.length));
+  const googleSearch = request.google_search === undefined ? false : boolean(request.google_search, "google_search");
+  const googleImageSearch = request.google_image_search === undefined ? false : boolean(request.google_image_search, "google_image_search");
+  if (googleImageSearch && !googleSearch) throw new Error("google_image_search requires google_search: true");
+  if ((googleSearch || googleImageSearch) && (isUpscale || isSvg || isMasked || layerDecomp || hasMultimodal)) {
+    throw new Error("google_search is only supported for standard generation");
+  }
+  if (hasMultimodal && (isUpscale || isSvg || isMasked || layerDecomp)) {
+    throw new Error("video_urls and document_urls are only supported for standard generation");
+  }
+  const prompt = request.prompt === undefined ? "" : trimmed(request.prompt);
+  if (isUpscale) {
+    if (prompt) throw new Error("prompt must be omitted or empty for upscale");
+    if (!images || !images.length) throw new Error("upscale requires 1 to 14 image_urls");
+  } else if (isSvg) {
+    if (!prompt && (!images || !images.length)) throw new Error("prompt is required for svg when image_urls is omitted");
+    if (images && images.some(isGIFImageRef)) throw new Error("GIF reference images are not supported for svg");
+  } else if (layerDecomp) {
+    if (!prompt) throw new Error("prompt is required for layer_decomposition");
+    if (!images || !images.length) throw new Error("layer_decomposition requires image_urls");
+  } else if (isMasked) {
+    if (!prompt) throw new Error("prompt is required for masked editing");
+    if (!images || !images.length) throw new Error("mask_url requires image_urls");
+  } else if (!prompt) {
+    throw new Error("prompt is required");
+  }
+  const count = request.n === undefined ? 1 : request.n;
+  if (!Number.isInteger(count) || count < 1 || count > 4) throw new Error("n must be an integer between 1 and 4");
+  const rawRes = request.resolution === undefined ? undefined : trimmed(request.resolution).toLowerCase();
+  let resolution = rawRes;
+  if (isUpscale) {
+    if (!["2k", "4k", "8k"].includes(resolution)) throw new Error("upscale requires resolution 2k, 4k, or 8k");
+  } else if (isSvg) {
+    resolution = resolution || "2k";
+    if (!["1k", "2k"].includes(resolution)) throw new Error("svg resolution must be 1k or 2k");
+  } else if (layerDecomp) {
+    resolution = resolution || "2k";
+    if (!["1k", "2k"].includes(resolution)) throw new Error("layer_decomposition resolution must be 1k or 2k");
+  } else if (isMasked) {
+    if (resolution !== undefined && !["1k", "2k"].includes(resolution)) throw new Error("masked editing resolution must be 1k or 2k");
+  } else {
+    resolution = resolution || "1k";
+    if (!["1k", "2k", "4k", "8k"].includes(resolution)) throw new Error("resolution must be 1k, 2k, 4k, or 8k");
+  }
+  if (count !== 1 && (resolution === "8k" || isUpscale || isSvg || layerDecomp || googleSearch || hasMultimodal)) {
+    throw new Error("n must be 1 for 8k, upscale, svg, layer_decomposition, search, or multimodal inputs");
+  }
+  const output = { model: nanoBanana3Official, n: count };
+  if (prompt) output.prompt = prompt;
+  if (task) output.task = task;
+  if (resolution !== undefined) output.resolution = resolution;
+  if (request.size !== undefined) {
+    const ratio = normalizedRatio(request.size, nanoBanana2Ratios, "unsupported Nano Banana 3 size");
+    if (isMasked) throw new Error("size must be omitted for masked editing");
+    if (isUpscale && ratio !== "auto") throw new Error("size must be omitted or auto for upscale");
+    output.size = ratio;
+  } else if (!isUpscale && !isMasked) {
+    output.size = "auto";
+  }
+  if (request.thinking_level !== undefined) {
+    if (isUpscale) throw new Error("thinking_level must be omitted for upscale");
+    const level = trimmed(request.thinking_level).toLowerCase();
+    if (!["minimal", "medium", "high"].includes(level)) throw new Error("thinking_level must be minimal, medium, or high");
+    output.thinking_level = level;
+  }
+  if (request.background !== undefined) {
+    const bg = trimmed(request.background).toLowerCase();
+    if (!["auto", "transparent", "opaque"].includes(bg)) throw new Error("background must be auto, transparent, or opaque");
+    if (isMasked || layerDecomp) throw new Error("background must be omitted for masked editing and layer_decomposition");
+    if ((isUpscale || isSvg) && bg !== "auto") throw new Error("background must be auto or omitted for upscale and svg");
+    if (bg === "transparent" && (outputFormat === "jpeg" || mimeType === "image/jpeg")) {
+      throw new Error("transparent background requires png output_format");
+    }
+    output.background = bg;
+  }
+  if (outputFormat !== undefined) {
+    if (layerDecomp && outputFormat !== "png") throw new Error("layer_decomposition only supports png output_format");
+    output.output_format = outputFormat;
+  }
+  if (mimeType !== undefined) output.mime_type = mimeType;
+  if (request.media_resolution !== undefined) {
+    if (isUpscale || isSvg) throw new Error("media_resolution must be omitted for upscale and svg");
+    const mr = trimmed(request.media_resolution).toLowerCase();
+    if (!["low", "medium", "high", "ultra_high"].includes(mr)) throw new Error("media_resolution must be low, medium, high, or ultra_high");
+    output.media_resolution = mr;
+  }
+  if (images && images.length) output.image_urls = images;
+  if (effectiveMask) output.mask_url = effectiveMask;
+  if (layerDecomp) output.layer_decomposition = true;
+  if (request.google_search !== undefined) output.google_search = googleSearch;
+  if (request.google_image_search !== undefined) output.google_image_search = googleImageSearch;
+  if (request.system_instruction !== undefined) {
+    if (typeof request.system_instruction !== "string" || Array.from(request.system_instruction).length > 20000) {
+      throw new Error("system_instruction must be a string of at most 20000 characters");
+    }
+    if (request.system_instruction.trim()) output.system_instruction = request.system_instruction;
+  }
+  if (videoResult && videoResult.urls.length) output.video_urls = videoResult.urls;
+  if (docResult && docResult.urls.length) output.document_urls = docResult.urls;
+  if (request.nsfw_check !== undefined) output.nsfw_check = boolean(request.nsfw_check, "nsfw_check");
+  return output;
+}
+
+function nanoBanana3OfficialUsage(request) {
+  if (request.task === "svg" || request.output_format === "svg") {
+    return { upstream_credits: nanoBanana3OfficialCredits.svg };
+  }
+  if (request.task === "upscale") {
+    return { upstream_credits: nanoBanana3OfficialCredits[request.resolution] * (request.image_urls ? request.image_urls.length : 1) };
+  }
+  if (request.layer_decomposition === true) {
+    return { upstream_credits: nanoBanana3OfficialCredits[request.resolution || "2k"] * 7 };
+  }
+  const tier = request.resolution || (request.mask_url ? "2k" : "1k");
+  return { upstream_credits: nanoBanana3OfficialCredits[tier] * (request.n || 1) };
+}
+
+function normalizeNanoBanana3Ext(request) {
+  const allowed = new Set([
+    "model", "prompt", "image_urls", "system_instruction", "document_urls", "video_url",
+    "generation_type", "task", "layer_decomposition", "resolution", "aspect_ratio", "size",
+    "background", "output_format", "thinking_level", "media_resolution", "google_search",
+    "image_search", "n", "nsfw_check",
+  ]);
+  for (const key of Object.keys(request)) {
+    if (!allowed.has(key)) throw new Error("unsupported field for " + nanoBanana3Ext + ": " + key);
+  }
+  if (request.n !== undefined && request.n !== 1) throw new Error("n must be 1");
+  if (request.nsfw_check !== undefined && boolean(request.nsfw_check, "nsfw_check")) {
+    throw new Error("nsfw_check must be false for per-image Nano Banana 3 Ext billing");
+  }
+  const genType = request.generation_type === undefined ? "" : trimmed(request.generation_type).toLowerCase();
+  if (genType && !["generate", "upscale", "svg_layering"].includes(genType)) {
+    throw new Error("generation_type must be generate, upscale, or svg_layering");
+  }
+  const taskAlias = request.task === undefined ? "" : trimmed(request.task).toLowerCase();
+  if (taskAlias && taskAlias !== "svg_layering") throw new Error("task must be svg_layering");
+  let outputFormat = request.output_format === undefined ? undefined : trimmed(request.output_format).toLowerCase();
+  if (outputFormat === "jpg") outputFormat = "jpeg";
+  if (outputFormat !== undefined && !["png", "jpeg", "svg"].includes(outputFormat)) {
+    throw new Error("output_format must be png, jpeg, or svg");
+  }
+  const isUpscale = genType === "upscale";
+  const isSvg = genType === "svg_layering" || taskAlias === "svg_layering" || outputFormat === "svg";
+  if (isUpscale && isSvg) throw new Error("upscale cannot be combined with svg_layering");
+  const layerDecomp = request.layer_decomposition === undefined ? false : boolean(request.layer_decomposition, "layer_decomposition");
+  if (layerDecomp && (isUpscale || isSvg)) throw new Error("layer_decomposition cannot be combined with upscale or svg_layering");
+  const imgResult = validatedURLList(request.image_urls, "image_urls", 14, true, 10 * 1024 * 1024);
+  const images = imgResult ? imgResult.urls : undefined;
+  const prompt = request.prompt === undefined ? "" : trimmed(request.prompt);
+  if (isUpscale) {
+    if (prompt) throw new Error("prompt must be omitted for upscale");
+    if (!images || !images.length) throw new Error("upscale requires 1 to 14 image_urls");
+  } else if (isSvg) {
+    if (!prompt && (!images || !images.length)) throw new Error("prompt is required for svg_layering when image_urls is omitted");
+    if (images && images.some(isGIFImageRef)) throw new Error("GIF reference images are not supported for svg_layering");
+  } else if (!prompt) {
+    throw new Error("prompt is required");
+  }
+  const rawRes = request.resolution === undefined ? undefined : trimmed(request.resolution).toLowerCase();
+  let resolution = rawRes;
+  if (isUpscale) {
+    resolution = resolution || "2k";
+    if (!["2k", "4k", "8k"].includes(resolution)) throw new Error("upscale resolution must be 2k, 4k, or 8k");
+  } else if (isSvg) {
+    resolution = resolution || "1k";
+    if (!["1k", "2k"].includes(resolution)) throw new Error("svg_layering resolution must be 1k or 2k");
+  } else {
+    resolution = resolution || "1k";
+    if (!["1k", "2k", "4k", "8k"].includes(resolution)) throw new Error("resolution must be 1k, 2k, 4k, or 8k");
+  }
+  const sizeVal = request.size === undefined ? undefined : normalizedRatio(request.size, nanoBanana2Ratios, "unsupported aspect_ratio");
+  const aspectVal = request.aspect_ratio === undefined ? undefined : normalizedRatio(request.aspect_ratio, nanoBanana2Ratios, "unsupported aspect_ratio");
+  if (sizeVal !== undefined && aspectVal !== undefined && sizeVal !== aspectVal) {
+    throw new Error("size and aspect_ratio must match");
+  }
+  const ratio = aspectVal !== undefined ? aspectVal : sizeVal;
+  if (isUpscale && ratio !== undefined && ratio !== "auto") {
+    throw new Error("aspect_ratio must be omitted for upscale");
+  }
+  const output = { model: nanoBanana3Ext, resolution: resolution };
+  if (prompt) output.prompt = prompt;
+  if (isUpscale) output.generation_type = "upscale";
+  else if (isSvg) output.generation_type = "svg_layering";
+  else if (genType === "generate") output.generation_type = "generate";
+  if (layerDecomp) output.layer_decomposition = true;
+  if (!isUpscale && ratio !== undefined) output.aspect_ratio = ratio;
+  if (images && images.length) output.image_urls = images;
+  if (request.background !== undefined) {
+    if (isUpscale) throw new Error("background must be omitted for upscale");
+    const bg = trimmed(request.background).toLowerCase();
+    if (!["auto", "opaque", "transparent"].includes(bg)) throw new Error("background must be auto, opaque, or transparent");
+    if (isSvg && bg === "transparent") throw new Error("svg_layering does not support transparent background");
+    if (bg === "transparent" && outputFormat === "jpeg") throw new Error("transparent background requires png output_format");
+    output.background = bg;
+  }
+  if (outputFormat !== undefined) {
+    if (!isSvg && outputFormat === "svg") throw new Error("output_format svg requires svg_layering");
+    output.output_format = outputFormat;
+  }
+  if (request.thinking_level !== undefined) {
+    if (isUpscale) throw new Error("thinking_level must be omitted for upscale");
+    const level = trimmed(request.thinking_level).toLowerCase();
+    if (!["minimal", "medium", "high"].includes(level)) throw new Error("thinking_level must be minimal, medium, or high");
+    output.thinking_level = level;
+  }
+  if (request.media_resolution !== undefined) {
+    if (isUpscale) throw new Error("media_resolution must be omitted for upscale");
+    const mr = trimmed(request.media_resolution).toLowerCase();
+    if (!["low", "medium", "high", "ultra_high"].includes(mr)) throw new Error("media_resolution must be low, medium, high, or ultra_high");
+    if (isSvg && mr !== "high") throw new Error("svg_layering only supports media_resolution high");
+    if (images && images.length) output.media_resolution = mr;
+  }
+  if (request.google_search !== undefined) {
+    const gs = boolean(request.google_search, "google_search");
+    if (gs && (isUpscale || isSvg)) throw new Error("google_search is not supported for upscale or svg_layering");
+    if (!isUpscale && !isSvg) output.google_search = gs;
+  }
+  if (request.image_search !== undefined) {
+    const is = boolean(request.image_search, "image_search");
+    if (is && (isUpscale || isSvg)) throw new Error("image_search is not supported for upscale or svg_layering");
+    if (!isUpscale && !isSvg) output.image_search = is;
+  }
+  if (request.system_instruction !== undefined) {
+    if (isUpscale || isSvg) throw new Error("system_instruction is not supported for upscale or svg_layering");
+    if (typeof request.system_instruction !== "string") throw new Error("system_instruction must be a string");
+    if (request.system_instruction.trim()) output.system_instruction = request.system_instruction;
+  }
+  if (request.document_urls !== undefined) {
+    if (isUpscale || isSvg) throw new Error("document_urls is not supported for upscale or svg_layering");
+    const docs = validatedURLList(request.document_urls, "document_urls", 10, false, 0);
+    if (docs && docs.urls.length) output.document_urls = docs.urls;
+  }
+  if (request.video_url !== undefined) {
+    if (isUpscale || isSvg) throw new Error("video_url is not supported for upscale or svg_layering");
+    const rawVideos = typeof request.video_url === "string" ? [request.video_url] : request.video_url;
+    const vids = validatedURLList(rawVideos, "video_url", 10, false, 0);
+    if (vids && vids.urls.length) output.video_url = typeof request.video_url === "string" ? vids.urls[0] : vids.urls;
+  }
+  if (request.nsfw_check !== undefined) output.nsfw_check = false;
+  return output;
+}
+
+function nanoBanana3ExtMode(request) {
+  if (request.generation_type === "upscale") return "upscale";
+  if (request.generation_type === "svg_layering" || request.output_format === "svg") return "svg";
+  if (request.layer_decomposition === true) return "layer";
+  return "standard";
+}
+
+function nanoBanana3ExtUsage(request) {
+  const mode = nanoBanana3ExtMode(request);
+  if (mode === "upscale") return { images: request.image_urls ? request.image_urls.length : 1, resolution: request.resolution };
+  if (mode === "svg") return { images: 2, resolution: request.resolution };
+  return { images: 1, resolution: request.resolution };
+}
+
+function parseSeedream55Size(value) {
+  const size = trimmed(value).toLowerCase().replace("×", "x");
+  if (size === "4k") throw new Error("seedream-5-5 has no 4K tier name; pass exact pixel dimensions in size and omit resolution");
+  if (["auto", "1k", "1.5k", "2k"].includes(size)) return { kind: "tier", value: size, pixels: 0 };
+  const ratioNorm = /^(\d{1,2})x(\d{1,2})$/.test(size) ? size.replace("x", ":") : size;
+  if (seedreamRatios.has(ratioNorm)) return { kind: "ratio", value: ratioNorm, pixels: 0 };
+  const match = /^(\d+)x(\d+)$/.exec(size);
+  if (!match) throw new Error("size must be auto, a supported tier/ratio, or valid pixel dimensions");
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  const pixels = width * height;
+  if (!Number.isSafeInteger(pixels) || pixels < 921600 || pixels > 8294400 || width / height < 1 / 16 || width / height > 16) {
+    throw new Error("pixel size must contain 921600 to 8294400 pixels with an aspect ratio from 1:16 to 16:1");
+  }
+  return { kind: "pixels", value: width + "x" + height, pixels: pixels };
+}
+
+function seedream55PixelTier(pixels) {
+  if (pixels <= 2610000) return "1k";
+  if (pixels <= 4624220) return "2k";
+  return "4k";
+}
+
+function normalizeSeedream55(request) {
+  const allowed = new Set([
+    "model", "prompt", "image_urls", "size", "resolution", "background", "output_format",
+    "n", "watermark", "optimize_prompt_options", "layer_decomposition",
+    "layer_decomposition_options", "nsfw_check",
+  ]);
+  for (const key of Object.keys(request)) {
+    if (!allowed.has(key)) throw new Error("unsupported field for " + seedream55Model + ": " + key);
+  }
+  if (request.n !== undefined && request.n !== 1) throw new Error("n must be 1");
+  if (request.nsfw_check !== undefined && boolean(request.nsfw_check, "nsfw_check")) {
+    throw new Error("nsfw_check must be false for per-image Seedream 5.5 billing");
+  }
+  const layerDecomp = request.layer_decomposition === undefined ? false : boolean(request.layer_decomposition, "layer_decomposition");
+  if (!layerDecomp && request.layer_decomposition_options !== undefined) {
+    throw new Error("layer_decomposition_options requires layer_decomposition: true");
+  }
+  const prompt = trimmed(request.prompt);
+  if (!prompt && !layerDecomp) throw new Error("prompt is required");
+  const imgResult = validatedURLList(request.image_urls, "image_urls", 10, true, 30 * 1024 * 1024);
+  const images = imgResult ? imgResult.urls : undefined;
+  if (layerDecomp && (!images || images.length !== 1)) {
+    throw new Error("layer_decomposition requires exactly 1 input image");
+  }
+  const output = { model: seedream55Model };
+  if (prompt) output.prompt = prompt;
+  if (images && images.length) output.image_urls = images;
+  if (request.output_format !== undefined) {
+    const fmt = trimmed(request.output_format).toLowerCase();
+    if (!["png", "jpeg"].includes(fmt)) throw new Error("output_format must be png or jpeg");
+    output.output_format = fmt;
+  }
+  if (request.background !== undefined) {
+    if (layerDecomp) throw new Error("background must be omitted when layer_decomposition is true");
+    const bg = trimmed(request.background).toLowerCase();
+    if (!["auto", "transparent", "opaque"].includes(bg)) throw new Error("background must be auto, transparent, or opaque");
+    if (bg === "transparent" && output.output_format === "jpeg") {
+      throw new Error("cannot combine background=transparent with output_format=jpeg");
+    }
+    output.background = bg;
+  }
+  if (request.optimize_prompt_options !== undefined) {
+    const opt = object(request.optimize_prompt_options, "optimize_prompt_options must be an object");
+    if (Object.keys(opt).some(function (k) { return k !== "mode"; }) || trimmed(opt.mode).toLowerCase() !== "standard") {
+      throw new Error("optimize_prompt_options only supports mode standard");
+    }
+    output.optimize_prompt_options = { mode: "standard" };
+  }
+  if (request.watermark !== undefined) output.watermark = boolean(request.watermark, "watermark");
+  if (request.nsfw_check !== undefined) output.nsfw_check = false;
+  if (layerDecomp) {
+    output.layer_decomposition = true;
+    const rawSize = request.size === undefined ? undefined : trimmed(request.size).toLowerCase();
+    const rawRes = request.resolution === undefined ? undefined : trimmed(request.resolution).toLowerCase();
+    if (rawSize !== undefined && !["1k", "1.5k", "2k", "auto"].includes(rawSize)) {
+      throw new Error("layer_decomposition only supports size 1k, 1.5k, 2k, or auto");
+    }
+    if (rawRes !== undefined && !["1k", "1.5k", "2k", "auto"].includes(rawRes)) {
+      throw new Error("layer_decomposition only supports resolution 1k, 1.5k, 2k, or auto");
+    }
+    output.size = rawSize !== undefined ? rawSize : rawRes !== undefined ? rawRes : "auto";
+    if (request.layer_decomposition_options !== undefined) {
+      const opts = object(request.layer_decomposition_options, "invalid layer_decomposition_options");
+      for (const k of Object.keys(opts)) {
+        if (!["max_images", "text_recognition"].includes(k)) throw new Error("invalid layer_decomposition_options");
+      }
+      const normOpts = {};
+      if (opts.max_images !== undefined) {
+        if (!Number.isInteger(opts.max_images) || opts.max_images < 2 || opts.max_images > 100) {
+          throw new Error("layer_decomposition_options.max_images must be within [2, 100]");
+        }
+        normOpts.max_images = opts.max_images;
+      }
+      if (opts.text_recognition !== undefined) {
+        normOpts.text_recognition = boolean(opts.text_recognition, "text_recognition");
+      }
+      output.layer_decomposition_options = normOpts;
+    }
+    return output;
+  }
+  const parsedSize = request.size === undefined ? { kind: "tier", value: "2k", pixels: 0 } : parseSeedream55Size(request.size);
+  output.size = parsedSize.value;
+  if (request.resolution !== undefined) {
+    const res = trimmed(request.resolution).toLowerCase();
+    if (res === "4k") throw new Error("seedream-5-5 has no 4K resolution tier; pass exact pixel dimensions in size and omit resolution");
+    if (!["1k", "1.5k", "2k"].includes(res)) throw new Error("resolution must be 1k, 1.5k, or 2k");
+    if (parsedSize.kind === "pixels") throw new Error("omit resolution when using exact pixel dimensions in size");
+    output.resolution = res;
+  } else if (parsedSize.kind === "ratio") {
+    output.resolution = "2k";
+  }
+  return output;
+}
+
+function seedream55Usage(request) {
+  if (request.layer_decomposition === true) {
+    const tier = request.size === "1k" || request.size === "1.5k" ? "1k" : "2k";
+    const maxImages = request.layer_decomposition_options && request.layer_decomposition_options.max_images !== undefined
+      ? request.layer_decomposition_options.max_images
+      : 30;
+    return { resolution: tier, standard_images: 0, layer_images: maxImages, reference_images: 1 };
+  }
+  const parsed = parseSeedream55Size(request.size || "2k");
+  let tier = "2k";
+  if (parsed.kind === "pixels") {
+    tier = seedream55PixelTier(parsed.pixels);
+  } else if (parsed.kind === "tier") {
+    tier = parsed.value === "1k" || parsed.value === "1.5k" ? "1k" : "2k";
+  } else {
+    tier = request.resolution === "1k" || request.resolution === "1.5k" ? "1k" : "2k";
+  }
+  return { resolution: tier, standard_images: 1, layer_images: 0, reference_images: (request.image_urls || []).length };
+}
+
+function seedream55CompletedUsage(ctx, body) {
+  const data = proCompletionData(body);
+  const status = trimmed(data.status).toLowerCase();
+  let submission = ctx && ctx.state && ctx.state.billing_usage;
+  if (!submission && ctx && ctx.requestBody) {
+    submission = seedream55Usage(normalizeSeedream55(ctx.requestBody));
+  }
+  if (!submission || !["1k", "2k", "4k"].includes(submission.resolution)) return null;
+  if (["failed", "failure", "cancelled", "canceled"].includes(status)) {
+    return { resolution: submission.resolution, standard_images: 0, layer_images: 0, reference_images: 0 };
+  }
+  if (!["completed", "success"].includes(status)) return null;
+  const result = data.result;
+  if (!result || typeof result !== "object" || Array.isArray(result)) return null;
+  if (submission.layer_images > 0) {
+    const urls = new Set();
+    const images = Array.isArray(result.images) ? result.images : [];
+    for (const item of images) {
+      if (!item || typeof item !== "object") return null;
+      const values = Array.isArray(item.url) ? item.url : typeof item.url === "string" ? [item.url] : [];
+      for (const value of values) {
+        const url = trimmed(value);
+        if (!url) return null;
+        urls.add(url);
+      }
+    }
+    if (!urls.size || urls.size > submission.layer_images) return null;
+    return { resolution: submission.resolution, standard_images: 0, layer_images: urls.size, reference_images: submission.reference_images };
+  }
+  let actualTier = submission.resolution;
+  const firstImage = Array.isArray(result.images) && result.images[0];
+  const reportedSize = firstImage && Array.isArray(firstImage.sizes) && typeof firstImage.sizes[0] === "string" ? firstImage.sizes[0].trim().toLowerCase() : "";
+  const dimMatch = /^(\d+)x(\d+)$/.exec(reportedSize);
+  if (dimMatch) {
+    const pixels = Number(dimMatch[1]) * Number(dimMatch[2]);
+    if (Number.isSafeInteger(pixels) && pixels > 0 && pixels <= 8294400) {
+      actualTier = seedream55PixelTier(pixels);
+    }
+  }
+  return { resolution: actualTier, standard_images: 1, layer_images: 0, reference_images: submission.reference_images };
+}
+
+function parseMuseRatio(value) {
+  const s = trimmed(value).toLowerCase();
+  if (s === "auto") return "auto";
+  const norm = /^(\d{1,3})x(\d{1,3})$/.test(s) ? s.replace("x", ":") : s;
+  const match = /^(\d+):(\d+)$/.exec(norm);
+  if (!match) return null;
+  const w = Number(match[1]);
+  const h = Number(match[2]);
+  if (!w || !h || w / h < 0.25 || w / h > 4) return null;
+  return w + ":" + h;
+}
+
+function parseMuseExactPixels(value) {
+  const match = /^(\d+)x(\d+)$/i.exec(trimmed(value));
+  if (!match) return null;
+  const w = Number(match[1]);
+  const h = Number(match[2]);
+  if (!w || !h || w / h < 0.25 || w / h > 4 || w * h < 262144) {
+    throw new Error("exact pixel dimensions must have aspect ratio 1:4 to 4:1 and area at least 262144 pixels");
+  }
+  const aw = Math.ceil(w / 16) * 16;
+  const ah = Math.ceil(h / 16) * 16;
+  const alignedArea = aw * ah;
+  if (alignedArea > 4608000) {
+    throw new Error("aligned pixel area must not exceed 4608000 pixels");
+  }
+  return { value: w + "x" + h, tier: alignedArea <= 1250000 ? "1k" : "2k" };
+}
+
+function museAttachmentBytes(item, isImage) {
+  const url = trimmed(item);
+  if (!url) throw new Error("attachment URL must be non-empty");
+  if (isHttpURL(url)) return 0;
+  if (/^data:/i.test(url)) {
+    const comma = url.indexOf(",");
+    if (comma < 0 || !/;base64$/i.test(url.slice(0, comma))) throw new Error("invalid attachment Data URL");
+    const bytes = base64DecodedBytes(url.slice(comma + 1), "attachment");
+    if (!isImage && bytes > 40 * 1024 * 1024) throw new Error("non-image attachment exceeds 40 MiB");
+    return bytes;
+  }
+  if (isImage) {
+    return base64DecodedBytes(url, "image attachment");
+  }
+  throw new Error("non-image attachments must be HTTP(S) URLs or Base64 Data URLs");
+}
+
+function normalizeMuseImage2Ext(request) {
+  const imgAliases = ["image_urls", "images", "image", "reference_image", "input_reference"];
+  const allowed = new Set([
+    "model", "prompt", ...imgAliases, "video_urls", "audio_urls", "document_urls",
+    "aspect_ratio", "size", "resolution", "n", "language", "nsfw_check",
+  ]);
+  for (const key of Object.keys(request)) {
+    if (!allowed.has(key)) throw new Error("unsupported field for " + museImage2ExtModel + ": " + key);
+  }
+  const prompt = trimmed(request.prompt);
+  if (!prompt) throw new Error("prompt is required");
+  if (request.n !== undefined && request.n !== 1) throw new Error("n must be 1");
+  if (request.nsfw_check !== undefined && boolean(request.nsfw_check, "nsfw_check")) {
+    throw new Error("nsfw_check must be false for per-image Muse Image 2.0 Ext billing");
+  }
+  const presentImgAliases = imgAliases.filter(function (k) { return request[k] !== undefined; });
+  if (presentImgAliases.length > 1) throw new Error("use only one image input field");
+  let images;
+  if (presentImgAliases.length) {
+    const raw = request[presentImgAliases[0]];
+    const list = typeof raw === "string" ? [raw] : raw;
+    if (!Array.isArray(list)) throw new Error("image_urls must be an array of strings");
+    images = list.map(function (u) { return trimmed(u); });
+  }
+  const videos = request.video_urls === undefined ? undefined : (Array.isArray(request.video_urls) ? request.video_urls.map(trimmed) : null);
+  const audios = request.audio_urls === undefined ? undefined : (Array.isArray(request.audio_urls) ? request.audio_urls.map(trimmed) : null);
+  const docs = request.document_urls === undefined ? undefined : (Array.isArray(request.document_urls) ? request.document_urls.map(trimmed) : null);
+  if (videos === null || audios === null || docs === null) throw new Error("media URL fields must be arrays");
+  const totalAttachments = (images ? images.length : 0) + (videos ? videos.length : 0) + (audios ? audios.length : 0) + (docs ? docs.length : 0);
+  if (totalAttachments > 10) throw new Error("total attachments must not exceed 10");
+  let totalBytes = 0;
+  for (const u of images || []) totalBytes += museAttachmentBytes(u, true);
+  for (const u of videos || []) totalBytes += museAttachmentBytes(u, false);
+  for (const u of audios || []) totalBytes += museAttachmentBytes(u, false);
+  for (const u of docs || []) totalBytes += museAttachmentBytes(u, false);
+  if (totalBytes > 100 * 1024 * 1024) throw new Error("total attachment raw bytes exceeds 100 MiB");
+
+  const output = { model: museImage2ExtModel, prompt: prompt, n: 1 };
+  if (images && images.length) output.image_urls = images;
+  if (videos && videos.length) output.video_urls = videos;
+  if (audios && audios.length) output.audio_urls = audios;
+  if (docs && docs.length) output.document_urls = docs;
+  if (request.language !== undefined) {
+    const lang = trimmed(request.language).toLowerCase();
+    if (!museImageLanguages.has(lang)) throw new Error("unsupported language");
+    output.language = lang;
+  }
+  if (request.nsfw_check !== undefined) output.nsfw_check = false;
+
+  const rawRes = request.resolution === undefined ? "" : trimmed(request.resolution).toLowerCase();
+  if (!rawRes || rawRes === "auto" || rawRes === "1k") {
+    output.resolution = "1k";
+  } else if (rawRes === "2k" || rawRes === "4mp") {
+    output.resolution = "2k";
+  } else {
+    const exact = parseMuseExactPixels(rawRes);
+    if (!exact) throw new Error("resolution must be auto, 1k, 2k, 4mp, or exact pixel dimensions");
+    if (request.aspect_ratio !== undefined || request.size !== undefined) {
+      throw new Error("omit aspect_ratio and size when passing exact pixel dimensions in resolution");
+    }
+    output.resolution = exact.value;
+    return output;
+  }
+  if (request.aspect_ratio !== undefined) {
+    const ratio = parseMuseRatio(request.aspect_ratio);
+    if (!ratio) throw new Error("aspect_ratio must be auto or an integer ratio between 1:4 and 4:1");
+    output.aspect_ratio = ratio;
+  }
+  if (request.size !== undefined) {
+    const sizeStr = trimmed(request.size).toLowerCase();
+    const ratio = parseMuseRatio(sizeStr);
+    if (ratio) {
+      if (output.aspect_ratio !== undefined && output.aspect_ratio !== ratio) {
+        throw new Error("size and aspect_ratio must match");
+      }
+      output.size = ratio;
+    } else {
+      const exact = parseMuseExactPixels(sizeStr);
+      if (!exact) throw new Error("size must be auto, a ratio between 1:4 and 4:1, or valid pixel dimensions");
+      output.size = exact.value;
+    }
+  }
+  return output;
+}
+
+function museImage2ExtUsage(request) {
+  const res = trimmed(request.resolution).toLowerCase();
+  if (res === "2k" || res === "4mp") return { images: 1, resolution: "2k" };
+  if (/^\d+x\d+$/.test(res)) {
+    return { images: 1, resolution: parseMuseExactPixels(res).tier };
+  }
+  const size = trimmed(request.size).toLowerCase();
+  if (/^\d+x\d+$/.test(size)) {
+    const parts = size.split("x").map(Number);
+    if (parts[0] * parts[1] > 2600000) {
+      return { images: 1, resolution: parseMuseExactPixels(size).tier };
+    }
+  }
+  return { images: 1, resolution: "1k" };
+}
+
+function normalizeFlux3(model, request) {
+  const isKlein = model === "flux-3-image-klein-am";
+  const allowed = new Set([
+    "model", "prompt", "image_urls", "aspect_ratio", "size", "resolution",
+    "safety_tolerance", "n", "nsfw_check",
+    ...(isKlein ? ["seed", "steps", "output_format"] : ["grounding"]),
+  ]);
+  for (const key of Object.keys(request)) {
+    if (!allowed.has(key)) throw new Error("unsupported field for " + model + ": " + key);
+  }
+  const prompt = trimmed(request.prompt);
+  if (!prompt) throw new Error("prompt is required");
+  if (request.n !== undefined && request.n !== 1) throw new Error("n must be 1");
+  if (request.nsfw_check !== undefined && boolean(request.nsfw_check, "nsfw_check")) {
+    throw new Error("nsfw_check must be false for per-image FLUX 3 billing");
+  }
+  let res = request.resolution === undefined ? "1k" : trimmed(request.resolution).toLowerCase();
+  if (res === "768") res = "768sq";
+  if (!["768sq", "1k", "1.5k", "2k", "4k"].includes(res)) {
+    throw new Error("resolution must be 768sq, 1k, 1.5k, 2k, or 4k");
+  }
+  const ar = request.aspect_ratio === undefined ? undefined : normalizedRatio(request.aspect_ratio, flux3Ratios, "unsupported FLUX 3 aspect_ratio");
+  const sz = request.size === undefined ? undefined : normalizedRatio(request.size, flux3Ratios, "unsupported FLUX 3 size");
+  if (ar !== undefined && sz !== undefined && ar !== sz) throw new Error("aspect_ratio and size must match");
+  const output = {
+    model: model,
+    prompt: prompt,
+    aspect_ratio: ar !== undefined ? ar : sz !== undefined ? sz : "auto",
+    resolution: res,
+    n: 1,
+  };
+  const images = imageURLs(request.image_urls, 10);
+  if (images && images.length) output.image_urls = images;
+  if (request.safety_tolerance !== undefined) {
+    if (!Number.isInteger(request.safety_tolerance) || request.safety_tolerance < 0 || request.safety_tolerance > 4) {
+      throw new Error("safety_tolerance must be an integer between 0 and 4");
+    }
+    output.safety_tolerance = request.safety_tolerance;
+  }
+  if (!isKlein && request.grounding !== undefined) {
+    output.grounding = boolean(request.grounding, "grounding");
+  }
+  if (isKlein) {
+    if (request.seed !== undefined) {
+      if (!Number.isInteger(request.seed) || request.seed < 0 || request.seed > 4294967295) {
+        throw new Error("seed must be an integer between 0 and 4294967295");
+      }
+      output.seed = request.seed;
+    }
+    if (request.steps !== undefined) {
+      if (!Number.isInteger(request.steps) || request.steps < 1 || request.steps > 16) {
+        throw new Error("steps must be an integer between 1 and 16");
+      }
+      output.steps = request.steps;
+    }
+    if (request.output_format !== undefined) {
+      let fmt = trimmed(request.output_format).toLowerCase();
+      if (fmt === "jpg") fmt = "jpeg";
+      if (!["jpeg", "png"].includes(fmt)) throw new Error("output_format must be jpeg or png");
+      output.output_format = fmt;
+    }
+  }
+  if (request.nsfw_check !== undefined) output.nsfw_check = false;
+  return output;
+}
+
+function normalizeQwen3(model, request) {
+  const allowed = new Set([
+    "model", "prompt", "image_urls", "resolution", "size", "n",
+    "negative_prompt", "prompt_extend", "prompt_extend_mode", "nsfw_check",
+  ]);
+  for (const key of Object.keys(request)) {
+    if (!allowed.has(key)) throw new Error("unsupported field for " + model + ": " + key);
+  }
+  const prompt = trimmed(request.prompt);
+  if (!prompt) throw new Error("prompt is required");
+  const count = request.n === undefined ? 1 : request.n;
+  if (!Number.isInteger(count) || count < 1 || count > 6) throw new Error("n must be an integer between 1 and 6");
+  if (request.nsfw_check !== undefined && boolean(request.nsfw_check, "nsfw_check")) {
+    throw new Error("nsfw_check must be false for per-image Qwen Image 3.0 billing");
+  }
+  const imgResult = validatedURLList(request.image_urls, "image_urls", 3, true, 10 * 1024 * 1024);
+  const images = imgResult ? imgResult.urls : undefined;
+  const resolution = request.resolution === undefined ? "1k" : trimmed(request.resolution).toLowerCase();
+  if (!["1k", "2k"].includes(resolution)) throw new Error("resolution must be 1k or 2k");
+  let size = "1:1";
+  if (request.size !== undefined) {
+    const rawSize = trimmed(request.size).toLowerCase().replace("×", "x");
+    const ratioNorm = /^(\d{1,2})x(\d{1,2})$/.test(rawSize) ? rawSize.replace("x", ":") : rawSize;
+    if (zImageRatios.has(ratioNorm)) {
+      size = ratioNorm;
+    } else {
+      const match = /^(\d+)x(\d+)$/.exec(rawSize);
+      if (!match) throw new Error("size must be a supported Qwen Image 3.0 ratio or pixel dimensions");
+      const w = Number(match[1]);
+      const h = Number(match[2]);
+      if (w < 512 || w > 2048 || h < 512 || h > 2048 || w / h < 1 / 8 || w / h > 8) {
+        throw new Error("custom pixel size must have each edge between 512 and 2048 and aspect ratio between 1:8 and 8:1");
+      }
+      size = w + "x" + h;
+    }
+  }
+  const output = { model: model, prompt: prompt, size: size, resolution: resolution, n: count };
+  if (images && images.length) output.image_urls = images;
+  if (request.negative_prompt !== undefined) {
+    if (typeof request.negative_prompt !== "string") throw new Error("negative_prompt must be a string");
+    if (request.negative_prompt.trim()) output.negative_prompt = request.negative_prompt;
+  }
+  const promptExtend = request.prompt_extend === undefined ? false : boolean(request.prompt_extend, "prompt_extend");
+  if (request.prompt_extend !== undefined) output.prompt_extend = promptExtend;
+  if (request.prompt_extend_mode !== undefined) {
+    const mode = trimmed(request.prompt_extend_mode).toLowerCase();
+    if (!["direct", "agent"].includes(mode)) throw new Error("prompt_extend_mode must be direct or agent");
+    if (!promptExtend) throw new Error("prompt_extend_mode requires prompt_extend: true");
+    if (mode === "agent" && images && images.length) throw new Error("prompt_extend_mode agent is only supported for text-to-image");
+    output.prompt_extend_mode = mode;
+  }
+  if (request.nsfw_check !== undefined) output.nsfw_check = false;
+  return output;
+}
+
+function qwen3Usage(request) {
+  const match = /^(\d+)x(\d+)$/.exec(trimmed(request.size));
+  const tier = match ? (Number(match[1]) * Number(match[2]) > 2250000 ? "2k" : "1k") : request.resolution;
+  return { images: request.n, resolution: tier };
+}
+
 function normalizeAPIMartModelRequest(model, request) {
+  if (model === nanoBanana3Official) return normalizeNanoBanana3Official(request);
+  if (model === nanoBanana3Ext) return normalizeNanoBanana3Ext(request);
+  if (model === seedream55Model) return normalizeSeedream55(request);
+  if (model === museImage2ExtModel) return normalizeMuseImage2Ext(request);
+  if (flux3Models.has(model)) return normalizeFlux3(model, request);
+  if (qwen3Models.has(model)) return normalizeQwen3(model, request);
   if (model === gpt26Ext) return normalizeGPT26Ext(request);
   if (gpt26Models.has(model)) return normalizeGPT26(model, request);
   if (gpt25Models.has(model)) return normalizeGPT25(model, request);
@@ -1214,6 +2285,12 @@ function proUsage(resolution, standardImages, layerImages, referenceImages) {
 }
 
 function apimartUsage(request, model) {
+  if (model === nanoBanana3Official) return nanoBanana3OfficialUsage(request);
+  if (model === nanoBanana3Ext) return nanoBanana3ExtUsage(request);
+  if (model === seedream55Model) return seedream55Usage(request);
+  if (model === museImage2ExtModel) return museImage2ExtUsage(request);
+  if (flux3Models.has(model)) return { images: 1, resolution: request.resolution };
+  if (qwen3Models.has(model)) return qwen3Usage(request);
   const banana = nanoBananaModels.get(model);
   if (banana) {
     if (banana.credits) return { upstream_credits: banana.credits[request.resolution] * request.n };
@@ -1278,6 +2355,71 @@ function proCompletedUsage(ctx, body) {
     }
   }
   return proUsage(submission.resolution, 0, urls.size, submission.reference_images);
+}
+
+function perImageCompletedUsage(ctx, model, body, maxImages) {
+  const data = proCompletionData(body);
+  const status = trimmed(data.status).toLowerCase();
+  let submission = ctx && ctx.state && ctx.state.billing_usage;
+  if (!submission && ctx && ctx.requestBody) {
+    submission = apimartUsage(normalizeAPIMartModelRequest(model, ctx.requestBody), model);
+  }
+  if (!submission || !Number.isInteger(submission.images) || submission.images < 1 || !trimmed(submission.resolution)) return null;
+  if (["failed", "failure", "cancelled", "canceled"].includes(status)) {
+    return { images: 0, resolution: submission.resolution };
+  }
+  if (!["completed", "success"].includes(status)) return null;
+  const images = data.result && data.result.images;
+  if (!Array.isArray(images)) return null;
+  const urls = new Set();
+  for (const image of images) {
+    if (!image || typeof image !== "object" || Array.isArray(image)) return null;
+    const values = Array.isArray(image.url) ? image.url : typeof image.url === "string" ? [image.url] : null;
+    if (!values || !values.length) return null;
+    for (const value of values) {
+      const url = trimmed(value);
+      if (!isHttpURL(url)) return null;
+      urls.add(url);
+    }
+  }
+  const cap = maxImages !== undefined ? maxImages : submission.images;
+  if (!urls.size || urls.size > cap) return null;
+  return { images: urls.size, resolution: submission.resolution };
+}
+
+function nanoBanana3OfficialCompletedUsage(body) {
+  const data = proCompletionData(body);
+  const status = trimmed(data.status).toLowerCase();
+  if (body && body.code !== undefined && body.code !== 200) return null;
+  if (["failed", "failure", "cancelled", "canceled"].includes(status)) return { upstream_credits: 0 };
+  if (!["completed", "success"].includes(status)) return null;
+  if (data.credits_cost !== undefined) {
+    const credits = data.credits_cost;
+    if (typeof credits !== "number" || !Number.isFinite(credits) || credits < 0 || credits > 64) return null;
+    return { upstream_credits: credits };
+  }
+  const cost = data.cost;
+  if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0 || cost > 6.4) return null;
+  return { upstream_credits: cost * 10 };
+}
+
+function nanoBanana3ExtCompletedUsage(ctx, body) {
+  const mode = (ctx && ctx.state && ctx.state.nb3_ext_mode) || (ctx && ctx.requestBody ? nanoBanana3ExtMode(normalizeNanoBanana3Ext(ctx.requestBody)) : "standard");
+  if (mode === "svg") {
+    const data = proCompletionData(body);
+    const status = trimmed(data.status).toLowerCase();
+    let submission = ctx && ctx.state && ctx.state.billing_usage;
+    if (!submission && ctx && ctx.requestBody) submission = nanoBanana3ExtUsage(normalizeNanoBanana3Ext(ctx.requestBody));
+    if (!submission) return null;
+    if (["failed", "failure", "cancelled", "canceled"].includes(status)) return { images: 0, resolution: submission.resolution };
+    if (!["completed", "success"].includes(status)) return null;
+    const images = data.result && data.result.images;
+    if (!Array.isArray(images) || !images.length) return null;
+    const first = images[0];
+    const hasBoth = first && ((trimmed(first.svg_url) && trimmed(first.preview_url)) || (Array.isArray(first.url) && first.url.length >= 2));
+    return hasBoth ? { images: 2, resolution: submission.resolution } : null;
+  }
+  return perImageCompletedUsage(ctx, nanoBanana3Ext, body, mode === "layer" ? 16 : undefined);
 }
 
 function nanoBananaCompletedUsage(ctx, model, body) {
@@ -1381,17 +2523,45 @@ export function buildSubmitRequest(ctx) {
   const publicModel = trimmed(ctx.model || request.model);
   const banana = nanoBananaModels.get(publicModel);
   const upstreamModel = trimmed(ctx.upstreamModel);
-  const model = publicModel === gpt26Ext && (!upstreamModel || upstreamModel === publicModel) ? "gpt-image-2.6-ext" : gpt26Models.has(publicModel) && (!upstreamModel || upstreamModel === publicModel) ? gpt26Models.get(publicModel) : gpt25Models.has(publicModel) && (!upstreamModel || upstreamModel === publicModel) ? gpt25Models.get(publicModel) : banana && (!upstreamModel || upstreamModel === publicModel) ? banana.upstream : upstreamModel || publicModel;
-  if (publicModel === gpt26Ext && model !== "gpt-image-2.6-ext") throw new Error("upstream model must match the GPT Image 2.6 Ext alias");
-  if (gpt26Models.has(publicModel) && model !== gpt26Models.get(publicModel)) throw new Error("upstream model must match the GPT Image 2.6 alias");
-  if (gpt25Models.has(publicModel) && model !== gpt25Models.get(publicModel)) throw new Error("upstream model must match the GPT Image 2.5 alias");
-  if (banana && ![banana.upstream, publicModel.slice(0, -3)].includes(model)) {
-    throw new Error("upstream model must match the Nano Banana " + (banana.credits ? "credit" : "ext") + " alias");
+  let model;
+  if (publicModel === nanoBanana3Official) {
+    model = !upstreamModel || upstreamModel === publicModel ? "gemini-nano-banana-3" : upstreamModel;
+    if (model !== "gemini-nano-banana-3") throw new Error("upstream model must match the Nano Banana 3 official alias");
+  } else if (publicModel === nanoBanana3Ext) {
+    model = !upstreamModel || upstreamModel === publicModel ? "gemini-nano-banana-3-ext" : upstreamModel;
+    if (!["gemini-nano-banana-3-ext", "nano-banana-3-ext"].includes(model)) throw new Error("upstream model must match the Nano Banana 3 Ext alias");
+  } else if (publicModel === seedream55Model) {
+    model = !upstreamModel || upstreamModel === publicModel ? "seedream-5-5" : upstreamModel;
+    if (model !== "seedream-5-5") throw new Error("upstream model must match the Seedream 5.5 alias");
+  } else if (publicModel === museImage2ExtModel) {
+    model = !upstreamModel || upstreamModel === publicModel ? "muse-image-2-ext" : upstreamModel;
+    if (!["muse-image-2-ext", "muse-image-ext"].includes(model)) throw new Error("upstream model must match the Muse Image 2.0 Ext alias");
+  } else if (flux3Models.has(publicModel)) {
+    model = !upstreamModel || upstreamModel === publicModel ? flux3Models.get(publicModel) : upstreamModel;
+    if (model !== flux3Models.get(publicModel)) throw new Error("upstream model must match the FLUX 3 alias");
+  } else if (qwen3Models.has(publicModel)) {
+    model = !upstreamModel || upstreamModel === publicModel ? qwen3Models.get(publicModel) : upstreamModel;
+    if (model !== qwen3Models.get(publicModel)) throw new Error("upstream model must match the Qwen Image 3.0 alias");
+  } else {
+    model = publicModel === gpt26Ext && (!upstreamModel || upstreamModel === publicModel) ? "gpt-image-2.6-ext" : gpt26Models.has(publicModel) && (!upstreamModel || upstreamModel === publicModel) ? gpt26Models.get(publicModel) : gpt25Models.has(publicModel) && (!upstreamModel || upstreamModel === publicModel) ? gpt25Models.get(publicModel) : banana && (!upstreamModel || upstreamModel === publicModel) ? banana.upstream : upstreamModel || publicModel;
+    if (publicModel === gpt26Ext && model !== "gpt-image-2.6-ext") throw new Error("upstream model must match the GPT Image 2.6 Ext alias");
+    if (gpt26Models.has(publicModel) && model !== gpt26Models.get(publicModel)) throw new Error("upstream model must match the GPT Image 2.6 alias");
+    if (gpt25Models.has(publicModel) && model !== gpt25Models.get(publicModel)) throw new Error("upstream model must match the GPT Image 2.5 alias");
+    if (banana && ![banana.upstream, publicModel.slice(0, -3)].includes(model)) {
+      throw new Error("upstream model must match the Nano Banana " + (banana.credits ? "credit" : "ext") + " alias");
+    }
   }
   if (!isDeclaredModel(publicModel)) throw new Error("unsupported AM image model");
   const body = Object.assign({}, normalizeAPIMartModelRequest(publicModel, request), { model: model });
   // Keep canonical request and usage tiers lowercase; only the vendor wire format uses uppercase.
-  if (publicModel === gpt25Ext) body.resolution = body.resolution.toUpperCase();
+  if (publicModel === gpt25Ext || publicModel === nanoBanana3Official || publicModel === nanoBanana3Ext || qwen3Models.has(publicModel)) {
+    if (typeof body.resolution === "string") body.resolution = body.resolution.toUpperCase();
+  } else if (publicModel === seedream55Model) {
+    if (typeof body.size === "string" && ["1k", "1.5k", "2k"].includes(body.size)) body.size = body.size.toUpperCase();
+    if (typeof body.resolution === "string" && ["1k", "1.5k", "2k"].includes(body.resolution)) body.resolution = body.resolution.toUpperCase();
+  } else if (publicModel === museImage2ExtModel) {
+    if (body.resolution === "1k" || body.resolution === "2k") body.resolution = body.resolution.toUpperCase();
+  }
   return {
     url: ctx.baseUrl + "/v1/images/generations",
     method: "POST",
@@ -1417,9 +2587,10 @@ export function parseSubmitResponse(ctx, response) {
   if (!taskId) throw new Error("AM submit response is missing task_id");
   const request = ctx && ctx.requestBody && typeof ctx.requestBody === "object" ? ctx.requestBody : {};
   const publicModel = trimmed(ctx && ctx.model || request.model);
-  const normalized = publicModel === gpt26Ext || gpt26Models.has(publicModel) || publicModel === "seedream-5-0-pro-am" || nanoBananaModels.has(publicModel) || gpt25Models.has(publicModel) ? normalizeAPIMartModelRequest(publicModel, request) : null;
+  const normalized = isNewV14Model(publicModel) || publicModel === gpt26Ext || gpt26Models.has(publicModel) || publicModel === "seedream-5-0-pro-am" || nanoBananaModels.has(publicModel) || gpt25Models.has(publicModel) ? normalizeAPIMartModelRequest(publicModel, request) : null;
   const billingUsage = normalized ? publicModel === gpt26Ext ? gpt26ExtUsage(normalized) : gpt26Models.has(publicModel) ? gpt26Usage(normalized) : gpt25Models.has(publicModel) ? gpt25Usage(publicModel, normalized) : apimartUsage(normalized, publicModel) : null;
   if (gpt26Models.has(publicModel) || publicModel === gpt26Ext) return { taskId, taskData: body, state: { billing_usage: billingUsage, gpt26_requested_images: normalized.n } };
+  if (publicModel === nanoBanana3Ext) return { taskId, taskData: body, state: { billing_usage: billingUsage, nb3_ext_mode: nanoBanana3ExtMode(normalized) } };
   return billingUsage
     ? { taskId: taskId, taskData: body, state: { billing_usage: billingUsage } }
     : { taskId: taskId, taskData: body };
@@ -1470,6 +2641,12 @@ export function extractUsageOnComplete(ctx, _taskResult, body) {
     }
     const count = gpt25DeliveredCount(ctx, data);
     return count === null ? null : { images: count };
+  }
+  if (publicModel === nanoBanana3Official) return nanoBanana3OfficialCompletedUsage(body);
+  if (publicModel === nanoBanana3Ext) return nanoBanana3ExtCompletedUsage(ctx, body);
+  if (publicModel === seedream55Model) return seedream55CompletedUsage(ctx, body);
+  if (publicModel === museImage2ExtModel || flux3Models.has(publicModel) || qwen3Models.has(publicModel)) {
+    return perImageCompletedUsage(ctx, publicModel, body);
   }
   if (publicModel === "seedream-5-0-pro-am") return proCompletedUsage(ctx, body);
   if (nanoBananaModels.has(publicModel)) return nanoBananaCompletedUsage(ctx, publicModel, body);
@@ -1550,6 +2727,14 @@ export function buildContentRequest(ctx) {
   throw new Error("artifact_not_found");
 }
 
+function imageMimeFromURL(url, fallback) {
+  const lower = trimmed(url).toLowerCase().split(/[?#]/)[0];
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  return fallback || "image/png";
+}
+
 function studioImageArtifacts(ctx, task) {
   const ctxArtifacts = ctx && ctx.artifacts && typeof ctx.artifacts === "object" && !Array.isArray(ctx.artifacts) ? ctx.artifacts : null;
   if (ctxArtifacts) {
@@ -1560,7 +2745,7 @@ function studioImageArtifacts(ctx, task) {
         key: trimmed(item.key) || "image-" + mapped.length,
         type: trimmed(item.type) || "image",
         url: trimmed(item.url),
-        mime_type: trimmed(item.mimeType) || trimmed(item.mime_type) || "image/png",
+        mime_type: trimmed(item.mimeType) || trimmed(item.mime_type) || imageMimeFromURL(item.url, "image/png"),
       });
     }
     if (mapped.length > 0) return mapped;
@@ -1572,7 +2757,7 @@ function studioImageArtifacts(ctx, task) {
     const urls = img && Array.isArray(img.url) ? img.url : (img && typeof img.url === "string" ? [img.url] : []);
     for (const url of urls) {
       if (!trimmed(url)) continue;
-      artifacts.push({ key: "image-" + artifacts.length, type: "image", url: trimmed(url), mime_type: "image/png" });
+      artifacts.push({ key: "image-" + artifacts.length, type: "image", url: trimmed(url), mime_type: imageMimeFromURL(url, "image/png") });
     }
   }
   return artifacts;
@@ -1585,6 +2770,8 @@ export const native = {
     const params = envelope.params && typeof envelope.params === "object" && !Array.isArray(envelope.params) ? envelope.params : {};
     const inputs = envelope.inputs && typeof envelope.inputs === "object" && !Array.isArray(envelope.inputs) ? envelope.inputs : {};
     const flat = Object.assign({}, params, { model: envelope.model });
+    const model = trimmed(envelope.model);
+    const capability = trimmed(envelope.capability).toLowerCase();
     if (trimmed(envelope.prompt) && !flat.prompt) flat.prompt = envelope.prompt;
     const rawImages = Array.isArray(inputs.images) ? inputs.images : Array.isArray(inputs.image) ? inputs.image : [];
     if (rawImages.length > 0 && !flat.image_urls) {
@@ -1594,6 +2781,55 @@ export const native = {
       const m = Array.isArray(inputs.mask) ? inputs.mask[0] : inputs.mask;
       if (typeof m === "string") flat.mask_url = m;
       else if (m && m.url) flat.mask_url = m.url;
+    }
+    const extractInputURLs = function (plural, singular) {
+      const raw = Array.isArray(inputs[plural]) ? inputs[plural] : Array.isArray(inputs[singular]) ? inputs[singular] : [];
+      return raw.map(function (item) { return typeof item === "string" ? item : item && item.url; }).filter(Boolean);
+    };
+    if (isNewV14Model(model)) {
+      const videos = extractInputURLs("videos", "video");
+      const audios = extractInputURLs("audios", "audio");
+      const documents = extractInputURLs("documents", "document");
+      if (videos.length > 0) {
+        if (model === nanoBanana3Ext && !flat.video_url) flat.video_url = videos.length === 1 ? videos[0] : videos;
+        else if (!flat.video_urls) flat.video_urls = videos;
+      }
+      if (audios.length > 0 && !flat.audio_urls) flat.audio_urls = audios;
+      if (documents.length > 0 && !flat.document_urls) flat.document_urls = documents;
+      for (const optKey of ["task", "generation_type", "prompt_extend_mode", "system_instruction", "negative_prompt", "language", "mask_url"]) {
+        if (flat[optKey] === "") delete flat[optKey];
+      }
+      if (model === seedream55Model) {
+        if (capability === "image_layer_decomposition") {
+          flat.layer_decomposition = true;
+        }
+        if (flat.layer_decomposition === true && (flat.background === "auto" || flat.background === "")) {
+          delete flat.background;
+        }
+        if (flat.layer_decomposition !== true && trimmed(flat.resolution).toLowerCase() === "4k") {
+          const ratioKey = trimmed(flat.size).toLowerCase() || "1:1";
+          if (seedream55FourKSizes[ratioKey]) {
+            flat.size = seedream55FourKSizes[ratioKey];
+            delete flat.resolution;
+          }
+        }
+      } else if (model === nanoBanana3Official || model === nanoBanana3Ext) {
+        if (capability === "image_upscale") {
+          if (model === nanoBanana3Official) flat.task = "upscale";
+          else flat.generation_type = "upscale";
+          if (!flat.resolution || trimmed(flat.resolution).toLowerCase() === "1k") flat.resolution = "2k";
+          delete flat.size;
+          delete flat.aspect_ratio;
+          delete flat.background;
+          delete flat.thinking_level;
+          delete flat.media_resolution;
+        } else if (capability === "image_layer_decomposition") {
+          flat.layer_decomposition = true;
+          if (model === nanoBanana3Official && (flat.background === "auto" || flat.background === "")) {
+            delete flat.background;
+          }
+        }
+      }
     }
     return native.decodeImageGeneration({ body: { kind: "json", value: flat } });
   },
@@ -1623,7 +2859,7 @@ export const native = {
     const request = object(ctx.body.value, "request body must be an object");
     const model = trimmed(request.model);
     if (!isDeclaredModel(model)) throw new Error("unsupported AM image model");
-    if (model === gpt26Ext || gpt26Models.has(model) || gpt25Models.has(model) || nanoBananaModels.has(model) || ["seedream-5-0-lite-am", "seedream-5-0-pro-am", "z-image-turbo-am"].includes(model)) {
+    if (isNewV14Model(model) || model === gpt26Ext || gpt26Models.has(model) || gpt25Models.has(model) || nanoBananaModels.has(model) || ["seedream-5-0-lite-am", "seedream-5-0-pro-am", "z-image-turbo-am"].includes(model)) {
       const normalized = normalizeAPIMartModelRequest(model, request);
       return { kind: "submit", model: model, action: "image_generation", requestBody: normalized };
     }

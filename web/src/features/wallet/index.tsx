@@ -29,6 +29,7 @@ import { AlipayNativePaymentDialog } from './components/dialogs/alipay-native-pa
 import { BillingHistoryDialog } from './components/dialogs/billing-history-dialog'
 import { CreemConfirmDialog } from './components/dialogs/creem-confirm-dialog'
 import { PaymentConfirmDialog } from './components/dialogs/payment-confirm-dialog'
+import { RivoPaymentDialog } from './components/dialogs/rivo-payment-dialog'
 import { TransferDialog } from './components/dialogs/transfer-dialog'
 import { RechargeFormCard } from './components/recharge-form-card'
 import { SubscriptionPlansCard } from './components/subscription-plans-card'
@@ -42,12 +43,15 @@ import {
   useCreemPayment,
   useWaffoPayment,
   useWaffoPancakePayment,
+  useRivoPayment,
 } from './hooks'
 import { useAlipayNativePayment } from './hooks/use-alipay-native-payment'
 import {
   getDefaultPaymentType,
   getMinTopupAmount,
+  getPaymentChannelLimits,
   dispatchSelectedPayment,
+  isRivoPayment,
 } from './lib'
 import type {
   UserWalletData,
@@ -127,11 +131,12 @@ export function Wallet(props: WalletProps) {
       setUserLoading(false)
     }
   }, [])
-  const refreshWalletAfterAlipaySuccess = useCallback(async () => {
+  const refreshWalletAfterPaymentSuccess = useCallback(async () => {
     await fetchUser()
     setBillingRefreshKey((key) => key + 1)
   }, [fetchUser])
-  const alipayNative = useAlipayNativePayment(refreshWalletAfterAlipaySuccess)
+  const alipayNative = useAlipayNativePayment(refreshWalletAfterPaymentSuccess)
+  const rivoPayment = useRivoPayment(refreshWalletAfterPaymentSuccess)
 
   useEffect(() => {
     fetchUser()
@@ -184,9 +189,16 @@ export function Wallet(props: WalletProps) {
     setPaymentLoading(method.type)
 
     try {
-      // Validate minimum topup
-      const minTopup = getMinTopupAmount(topupInfo)
+      // Validate minimum topup for the selected channel only
+      const { min: minTopup, max: maxTopup } = getPaymentChannelLimits(
+        topupInfo,
+        method.type,
+        method.min_topup
+      )
       if (topupAmount < minTopup) {
+        return
+      }
+      if (maxTopup && topupAmount > maxTopup) {
         return
       }
 
@@ -210,6 +222,7 @@ export function Wallet(props: WalletProps) {
         regular: processPayment,
         waffo: processWaffoPayment,
         waffoPancake: processWaffoPancakePayment,
+        rivo: rivoPayment.start,
       }
     )
 
@@ -261,6 +274,11 @@ export function Wallet(props: WalletProps) {
     method: WaffoPayMethod,
     index: number
   ) => {
+    const { min: minTopup } = getPaymentChannelLimits(
+      topupInfo,
+      PAYMENT_TYPES.WAFFO
+    )
+    if (topupAmount < minTopup) return
     const loadingKey = `waffo-${index}`
     setSelectedPaymentMethod({
       name: method.name,
@@ -279,11 +297,37 @@ export function Wallet(props: WalletProps) {
   }
 
   const handleAlipayNativeSelect = async () => {
-    const minTopup = topupInfo?.alipay_native_min_topup ?? 0
+    const { min: minTopup } = getPaymentChannelLimits(
+      topupInfo,
+      PAYMENT_TYPES.ALIPAY_NATIVE
+    )
     if (topupAmount < minTopup) return
     setPaymentLoading(PAYMENT_TYPES.ALIPAY_NATIVE)
     try {
       await alipayNative.start(topupAmount)
+    } finally {
+      setPaymentLoading(null)
+    }
+  }
+
+  const handleRivoSelect = async () => {
+    const { min: minTopup, max: maxTopup } = getPaymentChannelLimits(
+      topupInfo,
+      PAYMENT_TYPES.RIVO
+    )
+    if (topupAmount < minTopup) return
+    if (maxTopup && topupAmount > maxTopup) return
+
+    setSelectedPaymentMethod({
+      name: t('Rivo (VietQR)'),
+      type: PAYMENT_TYPES.RIVO,
+    })
+    setSelectedWaffoMethodIndex(null)
+    setPaymentLoading(PAYMENT_TYPES.RIVO)
+
+    try {
+      await calculatePaymentAmount(topupAmount, PAYMENT_TYPES.RIVO)
+      setConfirmDialogOpen(true)
     } finally {
       setPaymentLoading(null)
     }
@@ -351,6 +395,12 @@ export function Wallet(props: WalletProps) {
                   alipayNativeMinTopup={topupInfo?.alipay_native_min_topup}
                   alipayNativeSandbox={topupInfo?.alipay_native_sandbox}
                   onAlipayNativeSelect={handleAlipayNativeSelect}
+                  enableRivoTopup={topupInfo?.enable_rivo_topup}
+                  rivoMinTopup={topupInfo?.rivo_min_topup}
+                  rivoMaxTopup={topupInfo?.rivo_max_topup}
+                  rivoSandbox={topupInfo?.rivo_sandbox}
+                  onRivoSelect={handleRivoSelect}
+                  isVndPayment={isRivoPayment(getCurrentPaymentType())}
                 />
               </div>
 
@@ -385,7 +435,12 @@ export function Wallet(props: WalletProps) {
         paymentAmount={paymentAmount}
         paymentMethod={selectedPaymentMethod}
         calculating={calculating}
-        processing={processing || waffoProcessing || pancakeProcessing}
+        processing={
+          processing ||
+          waffoProcessing ||
+          pancakeProcessing ||
+          rivoPayment.processing
+        }
         discountRate={getDiscountRate()}
         usdExchangeRate={effectiveUsdExchangeRate}
       />
@@ -417,6 +472,14 @@ export function Wallet(props: WalletProps) {
         onRetry={alipayNative.retry}
         onOpenChange={(open) => {
           if (!open) alipayNative.close()
+        }}
+      />
+      <RivoPaymentDialog
+        payment={rivoPayment.payment}
+        status={rivoPayment.status}
+        onRetry={rivoPayment.retry}
+        onOpenChange={(open) => {
+          if (!open) rivoPayment.close()
         }}
       />
     </>

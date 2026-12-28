@@ -24,6 +24,7 @@ import { handleServerError } from '@/lib/handle-server-error'
 
 import {
   calculateAmount,
+  calculateRivoAmount,
   calculateStripeAmount,
   calculateWaffoAmount,
   calculateWaffoPancakeAmount,
@@ -32,6 +33,7 @@ import {
   isApiSuccess,
 } from '../api'
 import {
+  isRivoPayment,
   isStripePayment,
   isWaffoPayment,
   isWaffoPancakePayment,
@@ -50,6 +52,7 @@ export interface PaymentAmountCalculators {
   stripe: AmountCalculator
   waffo: AmountCalculator
   waffoPancake: AmountCalculator
+  rivo?: AmountCalculator
 }
 
 const defaultPaymentAmountCalculators: PaymentAmountCalculators = {
@@ -57,6 +60,7 @@ const defaultPaymentAmountCalculators: PaymentAmountCalculators = {
   stripe: calculateStripeAmount,
   waffo: calculateWaffoAmount,
   waffoPancake: calculateWaffoPancakeAmount,
+  rivo: calculateRivoAmount,
 }
 
 export async function requestPaymentAmount(
@@ -71,6 +75,8 @@ export async function requestPaymentAmount(
     calculator = calculators.waffo
   } else if (isWaffoPancakePayment(paymentType)) {
     calculator = calculators.waffoPancake
+  } else if (isRivoPayment(paymentType)) {
+    calculator = calculators.rivo ?? calculateRivoAmount
   }
 
   const response = await calculator({ amount: topupAmount })

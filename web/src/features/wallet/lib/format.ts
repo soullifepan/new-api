@@ -64,6 +64,26 @@ export function formatCurrency(amount: number | string): string {
 }
 
 /**
+ * Format VND amount explicitly as an integer with thousand separators + " VND"
+ * to prevent confusion with USD/CNY display amounts.
+ */
+export function formatVndAmount(
+  amount: number | string,
+  locale?: string
+): string {
+  const numeric =
+    typeof amount === 'number' ? amount : Number.parseFloat(String(amount))
+  if (!Number.isFinite(numeric)) return '-'
+
+  const formatted = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Math.round(numeric))
+
+  return `${formatted} VND`
+}
+
+/**
  * Get discount label for display (e.g., "20% OFF")
  */
 export function getDiscountLabel(discount: number, t: TFunction): string {
