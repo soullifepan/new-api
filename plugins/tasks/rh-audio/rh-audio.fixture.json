@@ -2580,10 +2580,23 @@
       }
     },
     {
+      "name": "decodes Studio MiniMax voice clone request keeping canonical fields",
+      "hook": "native",
+      "member": "decodeStudioSubmit",
+      "args": [{"body":{"kind":"json","value":{"model":"minimax/voice-clone","capability":"voice_clone","inputs":{"audios":[{"url":"https://media.example/reference.wav","role":"reference"}]},"params":{"voice_id":"VoiceDemo_01","reference_text":"reference transcript","accuracy":0.7,"noise_reduction":false,"volume_normalization":false,"clone_model":"speech-02-hd"}}}}],
+      "expected": {"kind":"submit","model":"minimax/voice-clone","action":"audio_generation","requestBody":{"audio_url":"https://media.example/reference.wav","voice_id":"VoiceDemo_01","accuracy":0.7,"noise_reduction":false,"volume_normalization":false,"clone_model":"speech-02-hd","reference_text":"reference transcript"}}
+    },
+    {
       "name": "constructs MiniMax voice clone request",
       "hook": "buildSubmitRequest",
       "args": [{"model":"minimax/voice-clone","upstreamModel":"minimax/voice-clone","baseUrl":"https://www.runninghub.cn","apiKey":"fixture-channel-key","requestBody":{"audio_url":"https://media.example/reference.wav","voice_id":"VoiceDemo_01","reference_text":"reference transcript","accuracy":0.7,"noise_reduction":false,"volume_normalization":false,"clone_model":"speech-02-hd"}}],
       "expected": {"url":"https://www.runninghub.cn/openapi/v2/rhart-audio/text-to-audio/voice-clone","method":"POST","headers":{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer fixture-channel-key"},"body":{"audio":"https://media.example/reference.wav","custom_voice_id":"VoiceDemo_01","text":"reference transcript","accuracy":0.7,"need_noise_reduction":false,"need_volume_normalization":false,"model":"speech-02-hd"},"action":"audio_generation"}
+    },
+    {
+      "name": "parses MiniMax voice clone submit response and preserves custom_voice_id",
+      "hook": "parseSubmitResponse",
+      "args": [{"model":"minimax/voice-clone","upstreamModel":"minimax/voice-clone","requestBody":{"audio_url":"https://media.example/reference.wav","voice_id":"VoiceDemo_01","accuracy":0.7,"noise_reduction":false,"volume_normalization":false,"clone_model":"speech-02-hd"}},{"status":200,"headers":{},"body":{"taskId":"rh-clone-1","status":"QUEUED"}}],
+      "expected": {"taskId":"rh-clone-1","taskData":{"taskId":"rh-clone-1","status":"QUEUED","model":"minimax/voice-clone","custom_voice_id":"VoiceDemo_01"}}
     },
     {
       "name": "rejects invalid clone voice ID",

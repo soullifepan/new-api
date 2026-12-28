@@ -94,7 +94,7 @@ export const meta = {
     en: "Audio generation tasks",
     zh: "音频生成任务",
   },
-  version: "0.10.1",
+  version: "0.10.2",
   author: { name: "QuantumNous" },
   baseUrl: "https://www.runninghub.cn",
   models: Object.keys(PROFILES),
@@ -676,6 +676,9 @@ function minimaxTTSRequest(value) {
   return output;
 }
 
+// Keep canonical gateway field names so repeated normalization across
+// decodeStudioSubmit, extractUsage, buildSubmitRequest and parseSubmitResponse
+// stays idempotent; buildSubmitRequest translates to RunningHub's wire fields.
 function minimaxVoiceCloneRequest(value) {
   const request = object(value, "request body must be an object");
   checkFields(request, MINIMAX_VOICE_CLONE_MODEL, [
@@ -693,14 +696,17 @@ function minimaxVoiceCloneRequest(value) {
     throw new Error("voice_id must match [A-Za-z][A-Za-z0-9_-]* and contain 8 to 64 characters");
   }
   const output = {
-    audio: httpsURL(request.audio_url, "audio_url"),
-    custom_voice_id: voiceID,
+    audio_url: httpsURL(request.audio_url, "audio_url"),
+    voice_id: voiceID,
     accuracy: request.accuracy === undefined ? 0.7 : number(request.accuracy, "accuracy", 0, 1),
-    need_noise_reduction: request.noise_reduction === undefined ? false : boolean(request.noise_reduction, "noise_reduction"),
-    need_volume_normalization: request.volume_normalization === undefined ? false : boolean(request.volume_normalization, "volume_normalization"),
-    model: request.clone_model === undefined ? "speech-02-hd" : oneOf(request.clone_model, "clone_model", MINIMAX_VOICE_CLONE_MODELS),
+    noise_reduction: request.noise_reduction === undefined ? false : boolean(request.noise_reduction, "noise_reduction"),
+    volume_normalization: request.volume_normalization === undefined ? false : boolean(request.volume_normalization, "volume_normalization"),
+    clone_model: request.clone_model === undefined ? "speech-02-hd" : oneOf(request.clone_model, "clone_model", MINIMAX_VOICE_CLONE_MODELS),
   };
-  if (hasOwn(request, "reference_text")) output.text = optionalText(request.reference_text, "reference_text", 10000);
+  if (hasOwn(request, "reference_text") && request.reference_text !== undefined) {
+    if (typeof request.reference_text !== "string") throw new Error("reference_text must be a string");
+    if (request.reference_text.trim()) output.reference_text = optionalText(request.reference_text, "reference_text", 10000);
+  }
   return output;
 }
 
@@ -1202,11 +1208,22 @@ function nativeTask(task) {
 
 export function buildSubmitRequest(ctx) {
   const model = selectedModel(ctx);
-  const body = requestForModel(model, ctx.requestBody);
+  let body = requestForModel(model, ctx.requestBody);
   delete body.duration_seconds;
   let endpoint = profileFor(model).endpoint;
   let action = "audio_generation";
-  if (model === MUREKA_MODEL) {
+  if (model === MINIMAX_VOICE_CLONE_MODEL) {
+    const upstreamBody = {
+      audio: body.audio_url,
+      custom_voice_id: body.voice_id,
+      accuracy: body.accuracy,
+      need_noise_reduction: body.noise_reduction,
+      need_volume_normalization: body.volume_normalization,
+      model: body.clone_model,
+    };
+    if (hasOwn(body, "reference_text")) upstreamBody.text = body.reference_text;
+    body = upstreamBody;
+  } else if (model === MUREKA_MODEL) {
     endpoint = MUREKA_ENDPOINTS[body.mode];
     if (body.mode === "lyrics") action = LYRICS_ACTION;
     delete body.mode;
@@ -1247,7 +1264,7 @@ export function parseSubmitResponse(ctx, response) {
   const task = taskData(body, "invalid RunningHub submission response");
   if (ctx && (ctx.upstreamModel || ctx.model) === MINIMAX_VOICE_CLONE_MODEL) {
     task.model = MINIMAX_VOICE_CLONE_MODEL;
-    task.custom_voice_id = requestForModel(MINIMAX_VOICE_CLONE_MODEL, ctx.requestBody).custom_voice_id;
+    task.custom_voice_id = requestForModel(MINIMAX_VOICE_CLONE_MODEL, ctx.requestBody).voice_id;
   }
   return { taskId: trimmed(task.taskId), taskData: task };
 }
@@ -1476,7 +1493,9 @@ export const native = {
     const prompt = trimmed(envelope.prompt);
     if (prompt) {
       if (model === DOUBAO_SEED_AUDIO_MODEL && !hasOwn(flat, "text_prompt")) flat.text_prompt = prompt;
-      else if (
+      else if (model === MINIMAX_VOICE_CLONE_MODEL) {
+        if (!hasOwn(flat, "reference_text") || !trimmed(flat.reference_text)) flat.reference_text = prompt;
+      } else if (
         model === DOUBAO_SEED_AUDIO_15_GENERATION_MODEL ||
         model === DOUBAO_SEED_AUDIO_15_VOICE_OVER_MODEL ||
         model === DOUBAO_SEED_AUDIO_15_SEPARATION_MODEL
