@@ -99,6 +99,9 @@ func GetTopUpInfo(c *gin.Context) {
 		}
 	}
 
+	enableRivo := isRivoTopUpEnabled()
+	rivoMinTopUp, rivoMaxTopUp := rivoTopUpBoundsForDisplay()
+
 	data := gin.H{
 		"enable_online_topup":              isEpayTopUpEnabled(),
 		"enable_stripe_topup":              isStripeTopUpEnabled(),
@@ -106,6 +109,7 @@ func GetTopUpInfo(c *gin.Context) {
 		"enable_waffo_topup":               enableWaffo,
 		"enable_waffo_pancake_topup":       enableWaffoPancake,
 		"enable_alipay_native":             complianceConfirmed && isAlipayNativeConfigEnabled(alipayNativeConfig),
+		"enable_rivo_topup":                enableRivo,
 		"enable_redemption":                complianceConfirmed,
 		"payment_compliance_confirmed":     complianceConfirmed,
 		"payment_compliance_terms_version": operation_setting.CurrentComplianceTermsVersion,
@@ -123,6 +127,13 @@ func GetTopUpInfo(c *gin.Context) {
 		"waffo_pancake_min_topup": setting.WaffoPancakeMinTopUp,
 		"alipay_native_min_topup": alipayNativeMinTopUpForDisplay(alipayNativeConfig.MinTopUp),
 		"alipay_native_sandbox":   alipayNativeConfig.Sandbox,
+		"rivo_min_topup":          rivoMinTopUp,
+		"rivo_max_topup":          rivoMaxTopUp,
+		"rivo_unit_price":         setting.RivoUnitPrice,
+		"rivo_currency":           getRivoCurrency(),
+		"rivo_sandbox":            setting.RivoSandbox,
+		"rivo_min_vnd":            setting.GetRivoMinAmountVND(),
+		"rivo_max_vnd":            setting.GetRivoMaxAmountVND(),
 		"amount_options":          operation_setting.GetPaymentSetting().AmountOptions,
 		"discount":                operation_setting.GetPaymentSetting().AmountDiscount,
 		"topup_link":              common.TopUpLink,

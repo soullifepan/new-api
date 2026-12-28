@@ -41,6 +41,8 @@ import type {
   WaffoPancakePaymentResponse,
   AlipayNativePaymentResponse,
   AlipayNativeOrderResponse,
+  RivoPaymentResponse,
+  RivoOrderResponse,
 } from './types'
 
 // ============================================================================
@@ -194,6 +196,43 @@ export async function getAlipayNativeOrder(
 ): Promise<AlipayNativeOrderResponse> {
   const res = await api.get(
     `/api/user/alipay/order/${encodeURIComponent(tradeNo)}`,
+    { skipBusinessError: true } as Record<string, unknown>
+  )
+  return res.data
+}
+
+/**
+ * Calculate payment amount in VND for Rivo payment
+ */
+export async function calculateRivoAmount(
+  request: AmountRequest
+): Promise<AmountResponse> {
+  const res = await api.post('/api/user/rivo/amount', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Create a Rivo VietQR payment order
+ */
+export async function requestRivoPayment(
+  request: AmountRequest
+): Promise<RivoPaymentResponse> {
+  const res = await api.post('/api/user/rivo/pay', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Query a Rivo payment order status
+ */
+export async function getRivoOrder(
+  tradeNo: string
+): Promise<RivoOrderResponse> {
+  const res = await api.get(
+    `/api/user/rivo/order/${encodeURIComponent(tradeNo)}`,
     { skipBusinessError: true } as Record<string, unknown>
   )
   return res.data
