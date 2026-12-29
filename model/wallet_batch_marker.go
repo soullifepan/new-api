@@ -269,6 +269,14 @@ func ensureWalletBatchMarker(id int) error {
 		return ErrWalletTransferUnavailable
 	}
 	if _, exists := walletBatchUserPendingDelta(id); exists {
+		// Carry marker ownership into the live queue: the pending delta may be
+		// in writingBatch, whose flush will leave the marker to the next one.
+		row := batchRow{BatchUpdateTypeUserQuota, id}
+		batchUpdateMu.Lock()
+		v := batchUpdateStores[row]
+		v.walletMarker = true
+		batchUpdateStores[row] = v
+		batchUpdateMu.Unlock()
 		return nil
 	}
 	err := DB.Transaction(func(tx *gorm.DB) error {

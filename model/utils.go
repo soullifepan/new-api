@@ -213,18 +213,6 @@ func flushBatch(ctx context.Context) (retryErr, commitErr error) {
 		if row.kind == BatchUpdateTypeUserQuota {
 			userLock = walletBatchUserLock(row.id)
 			userLock.Lock()
-			if delta.walletMarker {
-				if _, uncertain := walletBatchUncertain.Load(row.id); uncertain {
-					batchUpdateMu.Lock()
-					delete(rows, row)
-					if len(rows) == 0 {
-						writingBatch = nil
-					}
-					batchUpdateMu.Unlock()
-					userLock.Unlock()
-					continue
-				}
-			}
 		}
 
 		committing := false
@@ -242,7 +230,8 @@ func flushBatch(ctx context.Context) (retryErr, commitErr error) {
 				if err == nil && delta.walletMarker {
 					batchUpdateMu.Lock()
 					newer := batchUpdateStores[row]
-					hasNewerDelta := newer.walletMarker || newer.quota != 0
+					_, uncertain := walletBatchUncertain.Load(row.id)
+					hasNewerDelta := uncertain || newer.walletMarker || newer.quota != 0
 					batchUpdateMu.Unlock()
 					if !hasNewerDelta {
 						res := tx.Where("user_id = ? AND instance_id = ?", row.id, walletBatchInstanceID).Delete(&WalletBatchMarker{})
