@@ -168,7 +168,7 @@ func RequestRivoAmount(c *gin.Context) {
 		return
 	}
 	id := c.GetInt("id")
-	if rejectInvalidTopUpQuota(c, id, req.Amount) {
+	if _, ok := checkedTopUpQuantity(c, id, req.Amount, 1); !ok {
 		return
 	}
 	group, err := model.GetUserGroup(id, true)
@@ -196,7 +196,7 @@ func RequestRivoPay(c *gin.Context) {
 		return
 	}
 	id := c.GetInt("id")
-	if rejectInvalidTopUpQuota(c, id, req.Amount) {
+	if _, ok := checkedTopUpQuantity(c, id, req.Amount, 1); !ok {
 		return
 	}
 

@@ -121,7 +121,7 @@ func RequestAlipayNativeAmount(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "支付宝当面付不可用"})
 		return
 	}
-	if rejectInvalidTopUpQuota(c, c.GetInt("id"), req.Amount) {
+	if _, ok := checkedTopUpQuantity(c, c.GetInt("id"), req.Amount, 1); !ok {
 		return
 	}
 	group, err := model.GetUserGroup(c.GetInt("id"), true)
@@ -145,7 +145,7 @@ func RequestAlipayNativePay(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "支付宝当面付不可用"})
 		return
 	}
-	if rejectInvalidTopUpQuota(c, userID, req.Amount) {
+	if _, ok := checkedTopUpQuantity(c, userID, req.Amount, 1); !ok {
 		return
 	}
 	group, err := model.GetUserGroup(userID, true)
@@ -158,8 +158,7 @@ func RequestAlipayNativePay(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": err.Error()})
 		return
 	}
-	_, err = getTopUpQuota(req.Amount)
-	if err != nil {
+	if _, err = parseTopUpQuantity(req.Amount); err != nil {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "充值数量无效"})
 		return
 	}
