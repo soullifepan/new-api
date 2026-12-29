@@ -16,69 +16,64 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestElevenLabsDefaultBaseURLAndDualReadWriteNormalization(t *testing.T) {
-	// Default base URL exposed for private ElevenLabs channel type 1001.
+func TestElevenLabsAndOpenCodeCoexistence(t *testing.T) {
+	// Default base URL and adaptor resolution for private ElevenLabs (1001) and upstream OpenCode (64).
 	assert.Equal(t, "https://api.elevenlabs.io", constant.GetChannelBaseURL(constant.ChannelTypeElevenLabs))
+	apiType, ok := common.ChannelType2APIType(constant.ChannelTypeElevenLabs)
+	require.True(t, ok)
+	assert.Equal(t, constant.APITypeElevenLabs, apiType)
+	adaptor := relay.GetAdaptor(apiType)
+	require.NotNil(t, adaptor)
+	assert.Equal(t, "ElevenLabs", adaptor.GetChannelName())
 
-	// Dual-read compatibility for legacy 64 and canonical private 1001.
-	for _, channelType := range []int{constant.LegacyChannelTypeElevenLabs, constant.ChannelTypeElevenLabs} {
-		assert.Equal(t, "https://api.elevenlabs.io", constant.GetChannelBaseURL(channelType))
-		apiType, ok := common.ChannelType2APIType(channelType)
-		require.True(t, ok)
-		assert.Equal(t, constant.APITypeElevenLabs, apiType)
-		adaptor := relay.GetAdaptor(apiType)
-		require.NotNil(t, adaptor)
-		assert.Equal(t, "ElevenLabs", adaptor.GetChannelName())
-	}
+	assert.Equal(t, "https://opencode.ai/inference/openai", constant.GetChannelBaseURL(constant.ChannelTypeOpenCode))
+	openCodeAPIType, ok := common.ChannelType2APIType(constant.ChannelTypeOpenCode)
+	require.True(t, ok)
+	assert.NotEqual(t, constant.APITypeElevenLabs, openCodeAPIType)
 
-	// Write paths normalize legacy 64 -> 1001 on both create and update.
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}))
 
-	createBody := `{"mode":"single","channel":{"name":"el-create","type":64,"key":"xi-key-1","models":"eleven_v4","group":"default"}}`
+	// Create ElevenLabs channel (1001) and OpenCode channel (64) without remapping 64 -> 1001.
+	createELBody := `{"mode":"single","channel":{"name":"el-create","type":1001,"key":"xi-key-1","models":"eleven_v4","group":"default"}}`
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/channel/", bytes.NewBufferString(createBody))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/channel/", bytes.NewBufferString(createELBody))
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Set("id", 1)
 	c.Set("role", common.RoleRootUser)
 	AddChannel(c)
 	require.Equal(t, http.StatusOK, rec.Code)
 
-	var created model.Channel
-	require.NoError(t, db.Where("name = ?", "el-create").First(&created).Error)
-	assert.Equal(t, constant.ChannelTypeElevenLabs, created.Type)
+	var createdEL model.Channel
+	require.NoError(t, db.Where("name = ?", "el-create").First(&createdEL).Error)
+	assert.Equal(t, constant.ChannelTypeElevenLabs, createdEL.Type)
 
-	updateBody := fmt.Sprintf(`{"id":%d,"name":"el-updated","type":64,"models":"eleven_v4","group":"default"}`, created.Id)
-	recUpdate := httptest.NewRecorder()
-	cUpdate, _ := gin.CreateTestContext(recUpdate)
-	cUpdate.Request = httptest.NewRequest(http.MethodPut, "/api/channel/", bytes.NewBufferString(updateBody))
-	cUpdate.Request.Header.Set("Content-Type", "application/json")
-	cUpdate.Set("id", 1)
-	cUpdate.Set("role", common.RoleRootUser)
-	UpdateChannel(cUpdate)
-	require.Equal(t, http.StatusOK, recUpdate.Code)
+	createOCBody := `{"mode":"single","channel":{"name":"oc-create","type":64,"key":"oc-key-1","models":"deepseek-v4.1-flash","group":"default"}}`
+	recOC := httptest.NewRecorder()
+	cOC, _ := gin.CreateTestContext(recOC)
+	cOC.Request = httptest.NewRequest(http.MethodPost, "/api/channel/", bytes.NewBufferString(createOCBody))
+	cOC.Request.Header.Set("Content-Type", "application/json")
+	cOC.Set("id", 1)
+	cOC.Set("role", common.RoleRootUser)
+	AddChannel(cOC)
+	require.Equal(t, http.StatusOK, recOC.Code)
 
-	var updated model.Channel
-	require.NoError(t, db.First(&updated, created.Id).Error)
-	assert.Equal(t, constant.ChannelTypeElevenLabs, updated.Type)
-	assert.Equal(t, "el-updated", updated.Name)
+	var createdOC model.Channel
+	require.NoError(t, db.Where("name = ?", "oc-create").First(&createdOC).Error)
+	assert.Equal(t, constant.ChannelTypeOpenCode, createdOC.Type)
 
-	// SearchChannels normalizes both query type and stored channel type (64 <-> 1001).
-	otherChannel := &model.Channel{
-		Name:   "openai-other",
-		Type:   constant.ChannelTypeOpenAI,
-		Key:    "sk-other",
-		Models: "gpt-4o",
-		Group:  "default",
-		Status: common.ChannelStatusEnabled,
-	}
-	require.NoError(t, db.Create(otherChannel).Error)
-
-	for _, queryType := range []int{constant.LegacyChannelTypeElevenLabs, constant.ChannelTypeElevenLabs} {
+	// SearchChannels filters 1001 and 64 strictly without cross-matching.
+	for _, tc := range []struct {
+		queryType  int
+		expectedID int
+	}{
+		{queryType: constant.ChannelTypeElevenLabs, expectedID: createdEL.Id},
+		{queryType: constant.ChannelTypeOpenCode, expectedID: createdOC.Id},
+	} {
 		recSearch := httptest.NewRecorder()
 		cSearch, _ := gin.CreateTestContext(recSearch)
-		cSearch.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/channel/search?type=%d", queryType), nil)
+		cSearch.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/channel/search?type=%d", tc.queryType), nil)
 		SearchChannels(cSearch)
 		require.Equal(t, http.StatusOK, recSearch.Code)
 
@@ -93,7 +88,7 @@ func TestElevenLabsDefaultBaseURLAndDualReadWriteNormalization(t *testing.T) {
 		require.True(t, searchResp.Success)
 		require.Equal(t, 1, searchResp.Data.Total)
 		require.Len(t, searchResp.Data.Items, 1)
-		assert.Equal(t, created.Id, searchResp.Data.Items[0].Id)
-		assert.Equal(t, constant.ChannelTypeElevenLabs, searchResp.Data.Items[0].Type)
+		assert.Equal(t, tc.expectedID, searchResp.Data.Items[0].Id)
+		assert.Equal(t, tc.queryType, searchResp.Data.Items[0].Type)
 	}
 }

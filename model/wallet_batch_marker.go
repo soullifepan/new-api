@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"time"
@@ -114,10 +115,14 @@ func reclaimStaleWalletBatchMarkersTx(tx *gorm.DB, userIDs []int, now int64) err
 }
 
 func renewWalletBatchMarkers(now int64) {
+	renewWalletBatchMarkersContext(context.Background(), now)
+}
+
+func renewWalletBatchMarkersContext(ctx context.Context, now int64) {
 	if DB == nil {
 		return
 	}
-	if err := DB.Model(&WalletBatchMarker{}).
+	if err := DB.WithContext(ctx).Model(&WalletBatchMarker{}).
 		Where("instance_id = ?", walletBatchInstanceID).
 		UpdateColumn("updated_at", now).Error; err != nil {
 		common.SysLog("failed to renew wallet batch markers: " + err.Error())
@@ -156,14 +161,17 @@ func cleanupStaleWalletBatchMarkers(now int64) {
 }
 
 func walletBatchUserPendingDelta(userID int) (int, bool) {
+	row := batchRow{BatchUpdateTypeUserQuota, userID}
 	batchUpdateMu.Lock()
 	defer batchUpdateMu.Unlock()
-	delta1, ok1 := batchUpdateStores[BatchUpdateTypeUserQuota][userID]
-	delta2, ok2 := pendingBatchStores[BatchUpdateTypeUserQuota][userID]
-	if !ok1 && !ok2 {
+	d1, ok1 := batchUpdateStores[row]
+	d2, ok2 := writingBatch[row]
+	has1 := ok1 && (d1.walletMarker || d1.quota != 0)
+	has2 := ok2 && (d2.walletMarker || d2.quota != 0)
+	if !has1 && !has2 {
 		return 0, false
 	}
-	return sumBatchDelta(BatchUpdateTypeUserQuota, userID, delta1, delta2), true
+	return sumBatchDelta(BatchUpdateTypeUserQuota, userID, d1.quota, d2.quota), true
 }
 
 // cleanupIdleInstanceWalletBatchMarkers removes markers owned by this instance
@@ -291,13 +299,11 @@ func ensureWalletBatchMarker(id int) error {
 	if err != nil {
 		return err
 	}
+	row := batchRow{BatchUpdateTypeUserQuota, id}
 	batchUpdateMu.Lock()
-	if batchUpdateStores[BatchUpdateTypeUserQuota] == nil {
-		batchUpdateStores[BatchUpdateTypeUserQuota] = make(map[int]int)
-	}
-	if _, exists := batchUpdateStores[BatchUpdateTypeUserQuota][id]; !exists {
-		batchUpdateStores[BatchUpdateTypeUserQuota][id] = 0
-	}
+	v := batchUpdateStores[row]
+	v.walletMarker = true
+	batchUpdateStores[row] = v
 	batchUpdateMu.Unlock()
 	return nil
 }

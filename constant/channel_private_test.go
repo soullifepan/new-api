@@ -43,24 +43,27 @@ func TestPrivateChannelTypeCollisionGuard(t *testing.T) {
 	}
 }
 
-func TestPrivateChannelElevenLabsDualReadAndBoundsSafety(t *testing.T) {
+func TestPrivateChannelElevenLabsAndOpenCodeCoexistence(t *testing.T) {
 	assert.Equal(t, 1001, ChannelTypeElevenLabs)
 	assert.Equal(t, 1001, APITypeElevenLabs)
-	assert.Equal(t, 64, LegacyChannelTypeElevenLabs)
+	assert.Equal(t, 64, ChannelTypeOpenCode)
 
-	// Normalization maps legacy 64 -> 1001 and leaves other IDs intact.
-	assert.Equal(t, ChannelTypeElevenLabs, NormalizeChannelType(LegacyChannelTypeElevenLabs))
+	// Release B: 64 is upstream OpenCode, never remapped to ElevenLabs (1001).
+	assert.Equal(t, ChannelTypeOpenCode, NormalizeChannelType(ChannelTypeOpenCode))
 	assert.Equal(t, ChannelTypeElevenLabs, NormalizeChannelType(ChannelTypeElevenLabs))
 	assert.Equal(t, ChannelTypeOpenAI, NormalizeChannelType(ChannelTypeOpenAI))
 
-	// Dual-read compatibility for 64 and 1001 without slice bounds panic.
-	for _, id := range []int{LegacyChannelTypeElevenLabs, ChannelTypeElevenLabs} {
-		assert.Equal(t, "https://api.elevenlabs.io", GetChannelBaseURL(id))
-		assert.Equal(t, "ElevenLabs", GetChannelTypeName(id))
-		apiType, ok := PrivateChannelType2APIType(id)
-		require.True(t, ok)
-		assert.Equal(t, APITypeElevenLabs, apiType)
-	}
+	// OpenCode (64) and ElevenLabs (1001) resolve independently without collision.
+	assert.Equal(t, "OpenCode", GetChannelTypeName(ChannelTypeOpenCode))
+	assert.Equal(t, "https://opencode.ai/inference/openai", GetChannelBaseURL(ChannelTypeOpenCode))
+	_, isPrivate := PrivateChannelType2APIType(ChannelTypeOpenCode)
+	assert.False(t, isPrivate)
+
+	assert.Equal(t, "https://api.elevenlabs.io", GetChannelBaseURL(ChannelTypeElevenLabs))
+	assert.Equal(t, "ElevenLabs", GetChannelTypeName(ChannelTypeElevenLabs))
+	apiType, ok := PrivateChannelType2APIType(ChannelTypeElevenLabs)
+	require.True(t, ok)
+	assert.Equal(t, APITypeElevenLabs, apiType)
 
 	// Out-of-range sparse IDs never panic.
 	assert.NotPanics(t, func() {

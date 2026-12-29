@@ -19,7 +19,7 @@ func TestMigrateChannelTypeElevenLabs1001OneShot(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&Channel{}, &Task{}, &Option{}, &Log{}))
 
 	// Seed pre-migration Release A state: legacy type 64 in channels, tasks, options, and historical logs.
-	legacyChannel := Channel{Name: "el-legacy", Type: constant.LegacyChannelTypeElevenLabs, Key: "k-el", Models: "eleven_v4", Group: "default", Status: common.ChannelStatusEnabled}
+	legacyChannel := Channel{Name: "el-legacy", Type: legacyChannelTypeElevenLabs, Key: "k-el", Models: "eleven_v4", Group: "default", Status: common.ChannelStatusEnabled}
 	openaiChannel := Channel{Name: "openai-keep", Type: constant.ChannelTypeOpenAI, Key: "k-oa", Models: "gpt-4o", Group: "default", Status: common.ChannelStatusEnabled}
 	require.NoError(t, db.Create(&legacyChannel).Error)
 	require.NoError(t, db.Create(&openaiChannel).Error)

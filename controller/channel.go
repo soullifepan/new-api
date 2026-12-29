@@ -236,11 +236,7 @@ func buildChannelListQuery(group string, statusFilter int, typeFilter int) *gorm
 	query = model.ApplyChannelGroupFilter(query, group)
 	query = applyChannelStatusFilter(query, statusFilter)
 	if typeFilter >= 0 {
-		if constant.NormalizeChannelType(typeFilter) == constant.ChannelTypeElevenLabs {
-			query = query.Where("type IN ?", []int{constant.ChannelTypeElevenLabs, constant.LegacyChannelTypeElevenLabs})
-		} else {
-			query = query.Where("type = ?", typeFilter)
-		}
+		query = query.Where("type = ?", typeFilter)
 	}
 	return query
 }

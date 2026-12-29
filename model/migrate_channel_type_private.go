@@ -15,11 +15,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// ChannelTypeElevenLabs1001MigrationFlagKey is the persistent one-shot flag in
-// the options table recording that legacy ElevenLabs ID 64 has been migrated to
-// private ID 1001. Once set to "true", the migration never touches type 64
-// again so Release B can safely reclaim ID 64 for upstream channels (e.g. OpenCode).
-const ChannelTypeElevenLabs1001MigrationFlagKey = "migration.channel_type_elevenlabs_1001_done"
+const (
+	// ChannelTypeElevenLabs1001MigrationFlagKey is the persistent one-shot flag in
+	// the options table recording that legacy ElevenLabs ID 64 has been migrated to
+	// private ID 1001. Once set to "true", the migration never touches type 64
+	// again so Release B can safely reclaim ID 64 for upstream channels (e.g. OpenCode).
+	ChannelTypeElevenLabs1001MigrationFlagKey = "migration.channel_type_elevenlabs_1001_done"
+
+	// legacyChannelTypeElevenLabs is kept package-private strictly for this one-shot
+	// historical database migration; runtime code treats 64 as upstream ChannelTypeOpenCode.
+	legacyChannelTypeElevenLabs = 64
+)
 
 var knownChannelTypesOptionKeys = map[string]struct{}{
 	"global.chat_completions_to_responses_policy": {},
@@ -48,7 +54,7 @@ func MigrateChannelTypeElevenLabs1001(db *gorm.DB) error {
 
 		if tx.Migrator().HasTable(&Channel{}) {
 			if err := tx.Model(&Channel{}).
-				Where("type = ?", constant.LegacyChannelTypeElevenLabs).
+				Where("type = ?", legacyChannelTypeElevenLabs).
 				Update("type", constant.ChannelTypeElevenLabs).Error; err != nil {
 				return fmt.Errorf("migrate channels type 64 -> 1001: %w", err)
 			}
@@ -56,7 +62,7 @@ func MigrateChannelTypeElevenLabs1001(db *gorm.DB) error {
 
 		if tx.Migrator().HasTable(&Task{}) {
 			if err := tx.Model(&Task{}).
-				Where("platform = ?", strconv.Itoa(constant.LegacyChannelTypeElevenLabs)).
+				Where("platform = ?", strconv.Itoa(legacyChannelTypeElevenLabs)).
 				Update("platform", strconv.Itoa(constant.ChannelTypeElevenLabs)).Error; err != nil {
 				return fmt.Errorf("migrate tasks platform 64 -> 1001: %w", err)
 			}
@@ -70,7 +76,7 @@ func MigrateChannelTypeElevenLabs1001(db *gorm.DB) error {
 			for _, opt := range options {
 				updated, changed, err := migrateChannelTypesJSON(
 					[]byte(opt.Value),
-					constant.LegacyChannelTypeElevenLabs,
+					legacyChannelTypeElevenLabs,
 					constant.ChannelTypeElevenLabs,
 				)
 				if err != nil {
@@ -117,7 +123,7 @@ func MigrateChannelTypeElevenLabs1001(db *gorm.DB) error {
 				}
 			}
 		}
-		common.SysLog(common.LogText("migrated ElevenLabs channel type from %d to %d", constant.LegacyChannelTypeElevenLabs, constant.ChannelTypeElevenLabs))
+		common.SysLog(common.LogText("migrated ElevenLabs channel type from %d to %d", legacyChannelTypeElevenLabs, constant.ChannelTypeElevenLabs))
 	}
 	return nil
 }

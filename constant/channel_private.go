@@ -8,12 +8,6 @@ import "slices"
 const PrivateChannelTypeMin = 1000
 
 const (
-	// LegacyChannelTypeElevenLabs is the historical ID used before the
-	// private range reservation. Kept in Release A for dual-read compatibility
-	// and one-shot database migration only; write paths always normalize to
-	// ChannelTypeElevenLabs.
-	LegacyChannelTypeElevenLabs = 64
-
 	ChannelTypeElevenLabs = 1001
 	APITypeElevenLabs     = 1001
 )
@@ -34,12 +28,10 @@ var privateChannelRegistry = map[int]PrivateChannelMeta{
 	},
 }
 
-// NormalizeChannelType maps legacy private channel IDs (Release A transition)
-// to their canonical private IDs (>= PrivateChannelTypeMin).
+// NormalizeChannelType returns the canonical channel type ID.
+// Release B removed the legacy 64 -> 1001 alias so upstream ChannelTypeOpenCode = 64
+// coexists cleanly with private ChannelTypeElevenLabs = 1001.
 func NormalizeChannelType(channelType int) int {
-	if channelType == LegacyChannelTypeElevenLabs {
-		return ChannelTypeElevenLabs
-	}
 	return channelType
 }
 

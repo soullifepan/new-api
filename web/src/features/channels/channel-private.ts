@@ -23,12 +23,6 @@ For commercial licensing, please contact support@quantumnous.com
  */
 export const PRIVATE_CHANNEL_TYPE_MIN = 1000
 
-/**
- * Historical ElevenLabs ID kept during Release A solely for smooth display/read
- * normalization. All frontend write paths always emit CHANNEL_TYPE_ELEVENLABS (1001).
- */
-export const LEGACY_CHANNEL_TYPE_ELEVENLABS = 64
-
 export const CHANNEL_TYPE_ELEVENLABS = 1001
 
 export const PRIVATE_CHANNEL_TYPES = {
@@ -46,9 +40,6 @@ export const PRIVATE_CHANNEL_TYPE_ICONS: Record<number, string> = {
 }
 
 export function normalizeChannelType(type: number): number {
-  if (type === LEGACY_CHANNEL_TYPE_ELEVENLABS) {
-    return CHANNEL_TYPE_ELEVENLABS
-  }
   return type
 }
 
