@@ -257,7 +257,7 @@ func RechargeAlipayNative(tradeNo string, sandbox bool, callerIP string) (alread
 		if err := tx.Save(topUp).Error; err != nil {
 			return err
 		}
-		if err := recordPartnerCommission(tx, topUp); err != nil {
+		if err := onTopupCompleted(tx, topUp); err != nil {
 			return err
 		}
 		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)

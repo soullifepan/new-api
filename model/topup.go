@@ -33,7 +33,6 @@ const (
 	PaymentMethodCreem        = "creem"
 	PaymentMethodWaffo        = "waffo"
 	PaymentMethodWaffoPancake = "waffo_pancake"
-	PaymentMethodRivo         = "rivo"
 	PaymentMethodBalance      = "balance"
 )
 
@@ -43,7 +42,6 @@ const (
 	PaymentProviderCreem        = "creem"
 	PaymentProviderWaffo        = "waffo"
 	PaymentProviderWaffoPancake = "waffo_pancake"
-	PaymentProviderRivo         = "rivo"
 	PaymentProviderBalance      = "balance"
 )
 
@@ -58,10 +56,7 @@ var (
 )
 
 func (topUp *TopUp) Insert() error {
-	if topUp.PaymentProvider == PaymentProviderEpay {
-		topUp.PaidAmount = decimal.NewFromFloat(topUp.Money).StringFixed(2)
-		topUp.PaidCurrency = "CNY"
-	}
+	beforeInsertPrivateTopUp(topUp)
 	var err error
 	err = DB.Create(topUp).Error
 	return err
@@ -219,17 +214,12 @@ func RechargeEpay(tradeNo string, actualPaymentMethod string, callerIp string, p
 		if quotaErr != nil || quotaToAdd <= 0 {
 			return ErrInvalidTopUpQuota
 		}
-		if len(payment) > 0 {
-			if err := topUp.ApplyPartnerPayment(payment[0]); err != nil {
-				return err
-			}
-		}
 		topUp.CompleteTime = common.GetTimestamp()
 		topUp.Status = common.TopUpStatusSuccess
 		if err := tx.Save(topUp).Error; err != nil {
 			return err
 		}
-		if err := recordPartnerCommission(tx, topUp); err != nil {
+		if err := onTopupCompleted(tx, topUp, payment...); err != nil {
 			return err
 		}
 		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
@@ -282,11 +272,6 @@ func Recharge(referenceId string, customerId string, callerIp string, payment ..
 			return errors.New("invalid top-up order status")
 		}
 
-		if len(payment) > 0 {
-			if err := topUp.ApplyPartnerPayment(payment[0]); err != nil {
-				return err
-			}
-		}
 		topUp.CompleteTime = common.GetTimestamp()
 		topUp.Status = common.TopUpStatusSuccess
 		err = tx.Save(topUp).Error
@@ -300,7 +285,7 @@ func Recharge(referenceId string, customerId string, callerIp string, payment ..
 		if err != nil || quota <= 0 {
 			return ErrInvalidTopUpQuota
 		}
-		if err := recordPartnerCommission(tx, topUp); err != nil {
+		if err := onTopupCompleted(tx, topUp, payment...); err != nil {
 			return err
 		}
 		return creditTopUpQuota(tx, topUp.UserId, quota, map[string]any{
@@ -535,7 +520,7 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 			return err
 		}
 
-		if err := recordPartnerCommission(tx, topUp); err != nil {
+		if err := onTopupCompleted(tx, topUp); err != nil {
 			return err
 		}
 		// 增加用户额度（立即写库，保持一致性）
@@ -585,11 +570,6 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 			return errors.New("invalid top-up order status")
 		}
 
-		if len(payment) > 0 {
-			if err := topUp.ApplyPartnerPayment(payment[0]); err != nil {
-				return err
-			}
-		}
 		topUp.CompleteTime = common.GetTimestamp()
 		topUp.Status = common.TopUpStatusSuccess
 		err = tx.Save(topUp).Error
@@ -621,7 +601,7 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 			}
 		}
 
-		if err := recordPartnerCommission(tx, topUp); err != nil {
+		if err := onTopupCompleted(tx, topUp, payment...); err != nil {
 			return err
 		}
 		return creditTopUpQuota(tx, topUp.UserId, quota, updateFields)
@@ -676,18 +656,13 @@ func RechargeWaffo(tradeNo string, callerIp string, payment ...PartnerPayment) (
 			return ErrInvalidTopUpQuota
 		}
 
-		if len(payment) > 0 {
-			if err := topUp.ApplyPartnerPayment(payment[0]); err != nil {
-				return err
-			}
-		}
 		topUp.CompleteTime = common.GetTimestamp()
 		topUp.Status = common.TopUpStatusSuccess
 		if err := tx.Save(topUp).Error; err != nil {
 			return err
 		}
 
-		if err := recordPartnerCommission(tx, topUp); err != nil {
+		if err := onTopupCompleted(tx, topUp, payment...); err != nil {
 			return err
 		}
 		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
@@ -744,18 +719,13 @@ func RechargeWaffoPancake(tradeNo string, payment ...PartnerPayment) (err error)
 			return ErrInvalidTopUpQuota
 		}
 
-		if len(payment) > 0 {
-			if err := topUp.ApplyPartnerPayment(payment[0]); err != nil {
-				return err
-			}
-		}
 		topUp.CompleteTime = common.GetTimestamp()
 		topUp.Status = common.TopUpStatusSuccess
 		if err := tx.Save(topUp).Error; err != nil {
 			return err
 		}
 
-		if err := recordPartnerCommission(tx, topUp); err != nil {
+		if err := onTopupCompleted(tx, topUp, payment...); err != nil {
 			return err
 		}
 		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
@@ -772,92 +742,4 @@ func RechargeWaffoPancake(tradeNo string, payment ...PartnerPayment) (err error)
 	}
 
 	return nil
-}
-
-// PendingRivoTopUps scans pending Rivo orders created at or before createdBefore
-// using a keyset cursor so unresolved old orders cannot starve newer ones.
-func PendingRivoTopUps(afterID int, createdBefore int64) ([]TopUp, error) {
-	var orders []TopUp
-	err := DB.Where("payment_provider = ? AND status = ? AND id > ? AND create_time <= ?", PaymentProviderRivo, common.TopUpStatusPending, afterID, createdBefore).
-		Order("id ASC").Limit(100).Find(&orders).Error
-	return orders, err
-}
-
-// RecentExpiredRivoTopUps scans recently expired Rivo orders created at or after
-// createdAfter using a keyset cursor so late payments after timeout are still reconciled.
-func RecentExpiredRivoTopUps(afterID int, createdAfter int64) ([]TopUp, error) {
-	var orders []TopUp
-	err := DB.Where("payment_provider = ? AND status = ? AND id > ? AND create_time >= ?", PaymentProviderRivo, common.TopUpStatusExpired, afterID, createdAfter).
-		Order("id ASC").Limit(100).Find(&orders).Error
-	return orders, err
-}
-
-// RechargeRivo atomically settles a Rivo order using a row lock.
-// Pending, expired, and failed orders can transition to success on a verified
-// paid notification or query; success remains an irreversible terminal state.
-// alreadyDone is true when the order was already settled by an earlier call.
-func RechargeRivo(tradeNo string, callerIp string, payment ...PartnerPayment) (alreadyDone bool, err error) {
-	if tradeNo == "" {
-		return false, errors.New("payment order number not provided")
-	}
-
-	refCol := "`trade_no`"
-	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
-		refCol = `"trade_no"`
-	}
-
-	var quotaToAdd int
-	topUp := &TopUp{}
-	err = DB.Transaction(func(tx *gorm.DB) error {
-		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(topUp).Error; err != nil {
-			return ErrTopUpNotFound
-		}
-		if topUp.PaymentProvider != PaymentProviderRivo {
-			return ErrPaymentMethodMismatch
-		}
-		if topUp.Status == common.TopUpStatusSuccess {
-			alreadyDone = true
-			return nil
-		}
-		if topUp.Status != common.TopUpStatusPending &&
-			topUp.Status != common.TopUpStatusExpired &&
-			topUp.Status != common.TopUpStatusFailed {
-			return ErrTopUpStatusInvalid
-		}
-		var quotaErr error
-		quotaToAdd, quotaErr = common.WalletQuotaFromDecimalStrict(
-			decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
-		)
-		if quotaErr != nil || quotaToAdd <= 0 {
-			return ErrInvalidTopUpQuota
-		}
-		if len(payment) > 0 {
-			if err := topUp.ApplyPartnerPayment(payment[0]); err != nil {
-				return err
-			}
-		}
-		topUp.CompleteTime = common.GetTimestamp()
-		topUp.Status = common.TopUpStatusSuccess
-		if err := tx.Save(topUp).Error; err != nil {
-			return err
-		}
-		if err := recordPartnerCommission(tx, topUp); err != nil {
-			return err
-		}
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
-	})
-	if err != nil {
-		if !errors.Is(err, ErrTopUpNotFound) && !errors.Is(err, ErrPaymentMethodMismatch) && !errors.Is(err, ErrTopUpStatusInvalid) {
-			common.SysError(common.LogText("rivo topup failed: %s", err.Error()))
-		}
-		return false, err
-	}
-	if alreadyDone {
-		return true, nil
-	}
-	syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, common.LogText("rivo topup"))
-
-	common.SysLog(common.LogText("Rivo top-up succeeded trade_no=%s user_id=%d quota_to_add=%d money=%.0f", topUp.TradeNo, topUp.UserId, quotaToAdd, topUp.Money))
-	RecordTopupLog(topUp.UserId, common.NewMessage("{{provider}} top-up succeeded, amount added: {{quota}}, payment amount: {{amount}}", map[string]any{"provider": "Rivo", "quota": logger.FormatQuota(quotaToAdd), "amount": fmt.Sprintf("%.0f VND", topUp.Money)}), callerIp, topUp.PaymentMethod, PaymentProviderRivo)
-	return false, nil
 }
