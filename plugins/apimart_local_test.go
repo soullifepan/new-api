@@ -615,7 +615,7 @@ func TestAllLocalPluginsStudioCatalogAndEnvelope(t *testing.T) {
 		assert.Equal(t, "audio-separation-1", body["rh_model"])
 	})
 
-	t.Run("am-midjourney strips canvas params and appends --ar", func(t *testing.T) {
+	t.Run("am-midjourney strips canvas params and forwards structured size or appends --ar", func(t *testing.T) {
 		source, err := os.ReadFile("local/apimart-midjourney/plugin.js")
 		require.NoError(t, err)
 		plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
@@ -628,7 +628,7 @@ func TestAllLocalPluginsStudioCatalogAndEnvelope(t *testing.T) {
 				"prompt":     "cyberpunk cat",
 				"params": map[string]any{
 					"resolution":    "default",
-					"size":          "16:9",
+					"aspect_ratio":  "16:9",
 					"quality":       "high",
 					"n":             1,
 					"output_format": "png",
@@ -642,9 +642,28 @@ func TestAllLocalPluginsStudioCatalogAndEnvelope(t *testing.T) {
 		body := intent["requestBody"].(map[string]any)
 		assert.Equal(t, "cyberpunk cat --ar 16:9", body["prompt"])
 		assert.Equal(t, "fast", body["speed"])
-		for _, forbidden := range []string{"resolution", "size", "quality", "n", "output_format", "mode", "aspect_ratio"} {
+		for _, forbidden := range []string{"resolution", "quality", "n", "output_format", "mode", "aspect_ratio"} {
 			assert.NotContains(t, body, forbidden)
 		}
+
+		resSize, err := plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "midjourney-am",
+				"capability": "text_to_image",
+				"prompt":     "cyberpunk cat",
+				"params": map[string]any{
+					"size":    "16:9",
+					"version": "9",
+					"hd":      true,
+				},
+			}},
+		})
+		require.NoError(t, err)
+		sizeBody := resSize.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "cyberpunk cat", sizeBody["prompt"])
+		assert.Equal(t, "16:9", sizeBody["size"])
+		assert.Equal(t, "9", sizeBody["version"])
+		assert.Equal(t, true, sizeBody["hd"])
 	})
 
 	t.Run("am-suno and am-flow-music accept standard music_generation capability", func(t *testing.T) {
@@ -1188,5 +1207,100 @@ func TestAPIMartImageNewModelsStudioAndBoundaries(t *testing.T) {
 			}},
 		})
 		require.ErrorContains(t, callErr, "non-image attachment exceeds 40 MiB")
+	})
+}
+
+func TestAPIMartMidjourneyV9StudioAndBilling(t *testing.T) {
+	source, err := os.ReadFile("local/apimart-midjourney/plugin.js")
+	require.NoError(t, err)
+	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
+	require.NoError(t, err)
+	assert.Equal(t, "0.5.0", plugin.Meta.Version)
+
+	exported, err := plugin.Engine.Export(t.Context(), "studioCatalog")
+	require.NoError(t, err)
+	models := exported.(map[string]any)["models"].([]any)
+	require.Len(t, models, 1)
+	mj := models[0].(map[string]any)
+	paramByKey := map[string]map[string]any{}
+	for _, rawParam := range mj["parameters"].([]any) {
+		p := rawParam.(map[string]any)
+		paramByKey[p["key"].(string)] = p
+	}
+	require.Contains(t, paramByKey, "version")
+	assert.Contains(t, paramByKey["version"]["options"], "9")
+	require.Contains(t, paramByKey, "hd")
+	assert.Equal(t, false, paramByKey["hd"]["default"])
+	require.Contains(t, paramByKey, "thinking")
+	assert.Equal(t, false, paramByKey["thinking"]["default"])
+
+	t.Run("V9 4-tier billing and 4K upscale billing", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			action      string
+			requestBody map[string]any
+			wantCredits float64
+		}{
+			{"v9-fast", "imagine", map[string]any{"prompt": "cranes", "version": "9"}, 0.5},
+			{"v9-hd-fast", "imagine", map[string]any{"prompt": "cranes", "version": "9", "hd": true}, 1.0},
+			{"v9-thinking-fast", "imagine", map[string]any{"prompt": "cranes", "thinking": true}, 1.25},
+			{"v9-hd-thinking-fast", "imagine", map[string]any{"prompt": "cranes", "version": "9", "hd": true, "thinking": true}, 1.75},
+			{"v9-4k-upscale", "upscale", map[string]any{"task_id": "t_pub_1", "custom_id": "MJ::JOB::upscale4::1::abc", "speed": "fast"}, 1.25},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				usage, err := plugin.Engine.Call(t.Context(), "extractUsage", map[string]any{
+					"action":      tc.action,
+					"requestBody": tc.requestBody,
+				})
+				require.NoError(t, err)
+				assert.InDelta(t, tc.wantCredits, usage.(map[string]any)["documented_credits"], 1e-8)
+			})
+		}
+	})
+
+	t.Run("Studio V9 upscale 4K and fail-fast validation", func(t *testing.T) {
+		res, err := plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":          "midjourney-am",
+				"capability":     "image_upscale",
+				"origin_task_id": "task_v9_single",
+				"params": map[string]any{
+					"customId": "MJ::JOB::upscale4::1::xyz",
+					"speed":    "fast",
+				},
+			}},
+		})
+		require.NoError(t, err)
+		intent := res.(map[string]any)
+		assert.Equal(t, "upscale", intent["action"])
+		assert.Equal(t, []any{"task_v9_single"}, intent["originTaskIds"])
+		body := intent["requestBody"].(map[string]any)
+		assert.Equal(t, "MJ::JOB::upscale4::1::xyz", body["custom_id"])
+		assert.NotContains(t, body, "customId")
+
+		for _, bad := range []struct {
+			name    string
+			params  map[string]any
+			prompt  string
+			wantErr string
+		}{
+			{"v9 relax", map[string]any{"version": "9", "speed": "relax"}, "fox", "relax speed is not supported for Midjourney V9 imagine"},
+			{"v9 niji", map[string]any{"version": "9", "niji": true}, "fox", "niji is not supported with Midjourney V9"},
+			{"v9 draft", map[string]any{"version": "9", "draft": true}, "fox", "draft is not supported in Midjourney V9"},
+			{"v9 hd bad ratio", map[string]any{"version": "9", "hd": true, "aspect_ratio": "5:1"}, "fox", "Midjourney V9 HD aspect ratio must be between 1:4 and 4:1"},
+			{"conflicting version", map[string]any{"version": "9"}, "fox --v 7", "conflicting version in body (9) and prompt (7)"},
+		} {
+			t.Run(bad.name, func(t *testing.T) {
+				_, err := plugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+					"body": map[string]any{"kind": "json", "value": map[string]any{
+						"model":      "midjourney-am",
+						"capability": "text_to_image",
+						"prompt":     bad.prompt,
+						"params":     bad.params,
+					}},
+				})
+				require.ErrorContains(t, err, bad.wantErr)
+			})
+		}
 	})
 }

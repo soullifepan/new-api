@@ -82,6 +82,147 @@
       "hook": "listArtifacts",
       "args": [{"status": "SUCCESS", "data": {"status": "SUCCESS", "image_urls": ["https://cdn.apimart.ai/image-1.png"]}}],
       "expected": [{"key": "asset-0-8c4f5b12d2bc7e2b11a3542bce70aa2c8d186e822f1aab7ddeb55613a583d2a5", "type": "image"}]
+    },
+    {
+      "name": "accepts V9 imagine with hd, thinking, and valid HD aspect ratio",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "three origami cranes", "version": "9", "hd": true, "thinking": true, "size": "16:9", "speed": "fast"}}}],
+      "expected": {"kind": "submit", "model": "midjourney-am", "action": "imagine", "requestBody": {"prompt": "three origami cranes", "version": "9", "hd": true, "thinking": true, "size": "16:9", "speed": "fast"}}
+    },
+    {
+      "name": "normalizes V9 imagine turbo speed to fast",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "a glass lighthouse", "version": "9", "speed": "turbo"}}}],
+      "expected": {"kind": "submit", "model": "midjourney-am", "action": "imagine", "requestBody": {"prompt": "a glass lighthouse", "version": "9", "speed": "fast"}}
+    },
+    {
+      "name": "auto-selects V9 when prompt contains --thinking without version",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "complex clockwork city --thinking"}}}],
+      "expected": {"kind": "submit", "model": "midjourney-am", "action": "imagine", "requestBody": {"prompt": "complex clockwork city --thinking", "version": "9"}}
+    },
+    {
+      "name": "rejects thinking mode on non-V9 version",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "clockwork city", "version": "8.2", "thinking": true}}}],
+      "expectedError": "thinking mode is only supported in Midjourney V9"
+    },
+    {
+      "name": "rejects conflicting version between body and prompt",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "clockwork city --v 8.2", "version": "9"}}}],
+      "expectedError": "conflicting version in body (9) and prompt (8.2)"
+    },
+    {
+      "name": "rejects relax speed for V9 imagine",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "clockwork city", "version": "9", "speed": "relax"}}}],
+      "expectedError": "relax speed is not supported for Midjourney V9 imagine"
+    },
+    {
+      "name": "rejects --relax prompt flag for V9 imagine",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "clockwork city --v 9 --relax"}}}],
+      "expectedError": "relax speed is not supported for Midjourney V9 imagine"
+    },
+    {
+      "name": "rejects niji with V9",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "anime skyline", "version": "9", "niji": true}}}],
+      "expectedError": "niji is not supported with Midjourney V9"
+    },
+    {
+      "name": "rejects --niji 9 in prompt",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "anime skyline --niji 9"}}}],
+      "expectedError": "niji is not supported with Midjourney V9"
+    },
+    {
+      "name": "rejects --draft in V9",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "clockwork city --v 9 --draft"}}}],
+      "expectedError": "draft is not supported in Midjourney V9"
+    },
+    {
+      "name": "rejects quality flag in V9",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "clockwork city --v 9 --q 2"}}}],
+      "expectedError": "quality is not supported in Midjourney V9"
+    },
+    {
+      "name": "rejects hd and draft combined across versions",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "clockwork city", "version": "8.2", "hd": true, "draft": true}}}],
+      "expectedError": "hd and draft cannot be used together"
+    },
+    {
+      "name": "rejects V9 HD aspect ratio wider than 4:1",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "panoramic desert", "version": "9", "hd": true, "size": "5:1"}}}],
+      "expectedError": "Midjourney V9 HD aspect ratio must be between 1:4 and 4:1"
+    },
+    {
+      "name": "accepts V9 HD aspect ratio at 4:1 boundary",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "imagine", "body": {"kind": "json", "value": {"prompt": "panoramic desert", "version": "9", "hd": true, "size": "4:1"}}}],
+      "expected": {"kind": "submit", "model": "midjourney-am", "action": "imagine", "requestBody": {"prompt": "panoramic desert", "version": "9", "hd": true, "size": "4:1"}}
+    },
+    {
+      "name": "bills V9 standard imagine at 0.5 credits",
+      "hook": "extractUsage",
+      "args": [{"action": "imagine", "requestBody": {"prompt": "a glass lighthouse", "version": "9"}}],
+      "expected": {"documented_credits": 0.5}
+    },
+    {
+      "name": "bills V9 HD imagine at 1 credit",
+      "hook": "extractUsage",
+      "args": [{"action": "imagine", "requestBody": {"prompt": "a glass lighthouse", "version": "9", "hd": true}}],
+      "expected": {"documented_credits": 1}
+    },
+    {
+      "name": "bills V9 thinking imagine at 1.25 credits",
+      "hook": "extractUsage",
+      "args": [{"action": "imagine", "requestBody": {"prompt": "a glass lighthouse --thinking"}}],
+      "expected": {"documented_credits": 1.25}
+    },
+    {
+      "name": "bills V9 HD and thinking imagine at 1.75 credits",
+      "hook": "extractUsage",
+      "args": [{"action": "imagine", "requestBody": {"prompt": "a glass lighthouse", "version": "9", "hd": true, "thinking": true}}],
+      "expected": {"documented_credits": 1.75}
+    },
+    {
+      "name": "accepts V9 4K upscale with customId and normalizes to custom_id",
+      "hook": "native",
+      "member": "decodeSubmit",
+      "args": [{"action": "upscale", "body": {"kind": "json", "value": {"task_id": "task_public_1", "customId": "MJ::JOB::upscale4::1::job123", "speed": "fast"}}}],
+      "expected": {"kind": "submit", "model": "midjourney-am", "action": "upscale", "requestBody": {"task_id": "task_public_1", "custom_id": "MJ::JOB::upscale4::1::job123", "speed": "fast"}, "originTaskIds": ["task_public_1"]}
+    },
+    {
+      "name": "bills V9 4K upscale at 1.25 credits",
+      "hook": "extractUsage",
+      "args": [{"action": "upscale", "requestBody": {"task_id": "task_public_1", "custom_id": "MJ::JOB::upscale4::1::job123", "speed": "fast"}}],
+      "expected": {"documented_credits": 1.25}
+    },
+    {
+      "name": "keeps non-V9 upscale billing at 0.5504 credits",
+      "hook": "extractUsage",
+      "args": [{"action": "upscale", "requestBody": {"task_id": "task_public_1", "index": 2, "speed": "fast"}}],
+      "expected": {"documented_credits": 0.5504}
     }
   ]
 }

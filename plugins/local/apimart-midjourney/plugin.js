@@ -10,7 +10,7 @@ export const meta = {
     en: "AM Midjourney asynchronous image and image-to-video tasks",
     zh: "AM Midjourney 异步绘图与图生视频任务",
   },
-  version: "0.4.0",
+  version: "0.5.0",
   author: { name: "Tapcomfy" },
   fetchMode: "per_task",
   allowedHosts: ["api.apib.ai", "cdn.apimart.ai"],
@@ -22,12 +22,17 @@ export const meta = {
         type: "number",
         unit: "credit",
         description: {
-          en: "AM documented Midjourney credits reserved for this task.",
-          zh: "按 AM 公开价目表为本任务预扣的 Midjourney 积分。",
+          en: "AM Midjourney credit unit price",
+          zh: "AM Midjourney 积分单价",
         },
       },
     },
     examples: [
+      { label: "Imagine · V9 · Fast", facts: { documented_credits: 0.5 } },
+      { label: "Imagine · V9 · HD · Fast", facts: { documented_credits: 1 } },
+      { label: "Imagine · V9 · Thinking · Fast", facts: { documented_credits: 1.25 } },
+      { label: "Imagine · V9 · HD & Thinking · Fast", facts: { documented_credits: 1.75 } },
+      { label: "Upscale · V9 · 4K", facts: { documented_credits: 1.25 } },
       { label: "Imagine · Relax", facts: { documented_credits: 0.4504 } },
       { label: "Imagine · Fast", facts: { documented_credits: 0.5504 } },
       { label: "Imagine · Turbo", facts: { documented_credits: 1 } },
@@ -35,13 +40,8 @@ export const meta = {
       { label: "Edits · Fast", facts: { documented_credits: 0.5504 } },
       { label: "Upscale · Fast", facts: { documented_credits: 0.5504 } },
       { label: "Variation · Fast", facts: { documented_credits: 0.5504 } },
-      { label: "High variation · Fast", facts: { documented_credits: 0.5504 } },
-      { label: "Low variation · Fast", facts: { documented_credits: 0.5504 } },
-      { label: "Reroll · Fast", facts: { documented_credits: 0.5504 } },
-      { label: "Zoom · Fast", facts: { documented_credits: 0.5504 } },
-      { label: "Pan · Fast", facts: { documented_credits: 0.5504 } },
-      { label: "Remix strong · Fast", facts: { documented_credits: 0.5504 } },
-      { label: "Remix subtle · Fast", facts: { documented_credits: 0.5504 } },
+      { label: "Reroll / Zoom / Pan · Fast", facts: { documented_credits: 0.5504 } },
+      { label: "Remix · Fast", facts: { documented_credits: 0.5504 } },
       { label: "Video · 480p", facts: { documented_credits: 2 } },
       { label: "Video · 720p · 4 outputs", facts: { documented_credits: 16 } },
     ],
@@ -90,6 +90,9 @@ export const studioCatalog = {
         },
       },
       parameters: [
+        { key: "version", type: "enum", options: ["9", "8.2", "8.1", "7", "6.1", "niji 8", "niji 7", "niji 6"], label: { "en-US": "Model Version", "zh-CN": "模型版本" } },
+        { key: "hd", type: "boolean", default: false, label: { "en-US": "HD Mode", "zh-CN": "高清模式 (HD)" } },
+        { key: "thinking", type: "boolean", default: false, label: { "en-US": "Thinking Mode (V9)", "zh-CN": "思考模式 (Thinking · V9)" } },
         { key: "speed", type: "enum", default: "fast", options: ["relax", "fast", "turbo"], label: { "en-US": "Speed Mode", "zh-CN": "生成速度" } },
         { key: "aspect_ratio", type: "enum", default: "1:1", options: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"], label: { "en-US": "Aspect Ratio", "zh-CN": "画幅比例" } },
         { key: "index", type: "number", min: 1, max: 4, step: 1, label: { "en-US": "Image Index", "zh-CN": "图片序号" } },
@@ -107,6 +110,7 @@ export const studioCatalog = {
 
 const FOLLOW_UP_ACTIONS = new Set(["upscale", "variation", "high_variation", "low_variation", "reroll", "zoom", "pan", "remix_strong", "remix_subtle"]);
 const INDEXED_ACTIONS = new Set(["upscale", "variation", "high_variation", "low_variation", "remix_strong", "remix_subtle"]);
+const ALLOWED_VERSIONS = new Set(["9", "8.2", "8.1", "7", "6.1", "5.2", "5.1", "niji 8", "niji 7", "niji 6"]);
 
 function trimmed(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -144,6 +148,176 @@ function normalizedSpeed(value) {
   throw new Error("speed must be relax, fast, or turbo");
 }
 
+function normalizeVersionToken(raw, nijiFlag) {
+  const cleaned = trimmed(raw).toLowerCase().replace(/\s+/g, " ");
+  if (!cleaned) {
+    return nijiFlag ? "niji 7" : "";
+  }
+  const nijiMatch = cleaned.match(/^niji\s*([0-9]+(?:\.[0-9]+)?)$/);
+  if (nijiMatch) {
+    const ver = "niji " + nijiMatch[1];
+    if (nijiMatch[1] === "9") throw new Error("niji is not supported with Midjourney V9");
+    if (!ALLOWED_VERSIONS.has(ver)) throw new Error("unsupported Midjourney version: " + raw);
+    return ver;
+  }
+  const numMatch = cleaned.match(/^v?([0-9]+(?:\.[0-9]+)?)$/);
+  if (numMatch) {
+    const num = numMatch[1];
+    if (nijiFlag) {
+      if (num === "9") throw new Error("niji is not supported with Midjourney V9");
+      const nijiVer = "niji " + num;
+      if (!ALLOWED_VERSIONS.has(nijiVer)) throw new Error("unsupported Midjourney version: " + raw);
+      return nijiVer;
+    }
+    if (!ALLOWED_VERSIONS.has(num)) throw new Error("unsupported Midjourney version: " + raw);
+    return num;
+  }
+  throw new Error("unsupported Midjourney version: " + raw);
+}
+
+function parsePromptFlags(prompt) {
+  const text = trimmed(prompt);
+  const flags = {
+    version: "",
+    niji: false,
+    nijiVersion: "",
+    hd: false,
+    thinking: false,
+    draft: false,
+    speed: "",
+    ar: "",
+    quality: false,
+    repeat: false,
+    cw: false,
+    cref: false,
+    dref: false,
+    dw: false,
+    stealth: false,
+  };
+  if (!text) return flags;
+
+  const versionRe = /(?:^|\s)--(?:v|version)\s+([^\s]+)/gi;
+  let match;
+  while ((match = versionRe.exec(text)) !== null) {
+    const v = normalizeVersionToken(match[1], false);
+    if (flags.version && flags.version !== v && (flags.version === "9" || v === "9")) {
+      throw new Error("conflicting version flags in prompt");
+    }
+    flags.version = v;
+  }
+
+  const nijiRe = /(?:^|\s)--niji(?:\s+([0-9]+(?:\.[0-9]+)?))?(?=\s|$)/gi;
+  while ((match = nijiRe.exec(text)) !== null) {
+    flags.niji = true;
+    if (match[1]) {
+      if (match[1] === "9") throw new Error("niji is not supported with Midjourney V9");
+      flags.nijiVersion = normalizeVersionToken("niji " + match[1], false);
+    } else if (!flags.nijiVersion) {
+      flags.nijiVersion = "niji 7";
+    }
+  }
+
+  if (/(?:^|\s)--hd(?=\s|$)/i.test(text)) flags.hd = true;
+  if (/(?:^|\s)--thinking(?=\s|$)/i.test(text)) flags.thinking = true;
+  if (/(?:^|\s)--draft(?=\s|$)/i.test(text)) flags.draft = true;
+
+  const speedRe = /(?:^|\s)--(relax|fast|turbo)(?=\s|$)/gi;
+  while ((match = speedRe.exec(text)) !== null) {
+    flags.speed = match[1].toLowerCase();
+  }
+
+  const arRe = /(?:^|\s)--(?:ar|aspect)\s+([^\s]+)/gi;
+  while ((match = arRe.exec(text)) !== null) {
+    flags.ar = match[1];
+  }
+
+  if (/(?:^|\s)--(?:q|quality)(?:\s|$)/i.test(text)) flags.quality = true;
+  if (/(?:^|\s)--(?:repeat(?:\s|$)|r\s+\d)/i.test(text)) flags.repeat = true;
+  if (/(?:^|\s)--cw(?:\s|$)/i.test(text)) flags.cw = true;
+  if (/(?:^|\s)--cref(?:\s|$)/i.test(text)) flags.cref = true;
+  if (/(?:^|\s)--dref(?:\s|$)/i.test(text)) flags.dref = true;
+  if (/(?:^|\s)--dw(?:\s|$)/i.test(text)) flags.dw = true;
+  if (/(?:^|\s)--stealth(?=\s|$)/i.test(text)) flags.stealth = true;
+
+  return flags;
+}
+
+function validateV9HDRatio(ratioText) {
+  const value = trimmed(ratioText);
+  if (!value) return;
+  const match = value.match(/^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/);
+  if (!match) throw new Error("invalid aspect ratio for Midjourney V9 HD mode: " + value);
+  const w = Number(match[1]);
+  const h = Number(match[2]);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+    throw new Error("invalid aspect ratio for Midjourney V9 HD mode: " + value);
+  }
+  const ratio = w / h;
+  if (ratio < 0.25 || ratio > 4) {
+    throw new Error("Midjourney V9 HD aspect ratio must be between 1:4 and 4:1");
+  }
+}
+
+function resolveMidjourneyState(request) {
+  if (request.hd !== undefined && typeof request.hd !== "boolean") throw new Error("hd must be a boolean");
+  if (request.thinking !== undefined && typeof request.thinking !== "boolean") throw new Error("thinking must be a boolean");
+  if (request.draft !== undefined && typeof request.draft !== "boolean") throw new Error("draft must be a boolean");
+  if (request.niji !== undefined && typeof request.niji !== "boolean") throw new Error("niji must be a boolean");
+  if (request.version !== undefined && typeof request.version !== "string") throw new Error("version must be a string");
+
+  const promptFlags = parsePromptFlags(request.prompt);
+  const bodyNiji = request.niji === true;
+  const bodyVersionRaw = trimmed(request.version);
+  const bodyVersion = bodyVersionRaw ? normalizeVersionToken(bodyVersionRaw, bodyNiji) : (bodyNiji ? "niji 7" : "");
+
+  if (promptFlags.version && promptFlags.nijiVersion && (promptFlags.version === "9" || promptFlags.nijiVersion === "niji 9")) {
+    throw new Error("niji is not supported with Midjourney V9");
+  }
+  const promptVersion = promptFlags.nijiVersion || promptFlags.version;
+
+  if (bodyVersionRaw && promptVersion && bodyVersion !== promptVersion) {
+    throw new Error("conflicting version in body (" + bodyVersion + ") and prompt (" + promptVersion + ")");
+  }
+  if (bodyNiji && promptFlags.version === "9") {
+    throw new Error("niji is not supported with Midjourney V9");
+  }
+
+  const hd = request.hd !== undefined ? request.hd : promptFlags.hd;
+  const thinking = request.thinking !== undefined ? request.thinking : promptFlags.thinking;
+  const draft = request.draft !== undefined ? request.draft : promptFlags.draft;
+
+  if (hd && draft) {
+    throw new Error("hd and draft cannot be used together");
+  }
+
+  let version = bodyVersion || promptVersion;
+  let autoSelectedV9 = false;
+  if (thinking) {
+    if (version && version !== "9") {
+      throw new Error("thinking mode is only supported in Midjourney V9");
+    }
+    if (!version) {
+      version = "9";
+      autoSelectedV9 = true;
+    }
+  }
+
+  const explicitBodySpeed = request.speed !== undefined && trimmed(request.speed) !== "";
+  const speed = explicitBodySpeed ? normalizedSpeed(request.speed) : (promptFlags.speed || "");
+
+  return {
+    version: version,
+    isV9: version === "9",
+    autoSelectedV9: autoSelectedV9,
+    hd: hd,
+    thinking: thinking,
+    draft: draft,
+    niji: bodyNiji || promptFlags.niji,
+    speed: speed,
+    promptFlags: promptFlags,
+  };
+}
+
 function documentedCredits(action, request) {
   if (action === "video") {
     const videoType = trimmed(request.video_type).toLowerCase();
@@ -151,9 +325,25 @@ function documentedCredits(action, request) {
     const batchSize = request.batch_size === undefined ? 1 : request.batch_size;
     return unitCredits * batchSize;
   }
+  if (action === "upscale") {
+    const customID = trimmed(request.custom_id) || trimmed(request.customId);
+    if (/upscale4/i.test(customID)) return 1.25;
+  }
+  if (action === "imagine") {
+    const state = resolveMidjourneyState(request);
+    if (state.isV9) {
+      if (state.hd && state.thinking) return 1.75;
+      if (state.thinking) return 1.25;
+      if (state.hd) return 1;
+      return 0.5;
+    }
+    const speed = state.speed || "relax";
+    if (speed === "turbo") return 1;
+    if (speed === "relax") return 0.4504;
+    return 0.5504;
+  }
   const speed = normalizedSpeed(request.speed);
   if (speed === "turbo") return 1;
-  if (action === "imagine" && speed === "relax") return 0.4504;
   return 0.5504;
 }
 
@@ -234,7 +424,37 @@ function validateImages(request, minimum, maximum, field) {
 }
 
 function validateActionRequest(action, request) {
-  if (action === "imagine" && !trimmed(request.prompt)) throw new Error("prompt is required");
+  if (request.speed !== undefined && trimmed(request.speed) !== "") {
+    normalizedSpeed(request.speed);
+  }
+  if (action === "imagine") {
+    if (!trimmed(request.prompt)) throw new Error("prompt is required");
+    const state = resolveMidjourneyState(request);
+    if (state.isV9) {
+      if (state.niji) throw new Error("niji is not supported with Midjourney V9");
+      if (state.speed === "relax") throw new Error("relax speed is not supported for Midjourney V9 imagine");
+      if (state.draft) throw new Error("draft is not supported in Midjourney V9");
+      if ((request.quality !== undefined && request.quality !== null && trimmed(String(request.quality)) !== "") || state.promptFlags.quality) {
+        throw new Error("quality is not supported in Midjourney V9");
+      }
+      if ((request.repeat !== undefined && request.repeat !== null) || state.promptFlags.repeat) {
+        throw new Error("repeat is not supported in Midjourney V9");
+      }
+      for (const forbidden of ["cw", "cref", "dref", "dw"]) {
+        if ((request[forbidden] !== undefined && request[forbidden] !== null && request[forbidden] !== "") || state.promptFlags[forbidden]) {
+          throw new Error(forbidden + " is not supported in Midjourney V9");
+        }
+      }
+      if (state.promptFlags.stealth || (typeof request.extra === "string" && /(?:^|\s)--stealth(?=\s|$)/i.test(request.extra))) {
+        throw new Error("stealth is not supported in Midjourney V9");
+      }
+      if (state.hd) {
+        const explicitRatio = trimmed(request.size) || trimmed(request.aspect_ratio) || state.promptFlags.ar;
+        if (explicitRatio) validateV9HDRatio(explicitRatio);
+      }
+    }
+    return state;
+  }
   if (action === "blend") validateImages(request, 2, 4);
   if (action === "edits") {
     if (!trimmed(request.prompt)) throw new Error("prompt is required");
@@ -242,8 +462,13 @@ function validateActionRequest(action, request) {
   }
   if (FOLLOW_UP_ACTIONS.has(action)) {
     requireTaskID(request);
-    if (INDEXED_ACTIONS.has(action) && (!Number.isInteger(request.index) || request.index < 1 || request.index > 4)) {
-      throw new Error("index must be an integer between 1 and 4");
+    if (INDEXED_ACTIONS.has(action)) {
+      const hasCustomID = Boolean(trimmed(request.custom_id) || trimmed(request.customId));
+      if (!hasCustomID || request.index !== undefined) {
+        if (!Number.isInteger(request.index) || request.index < 1 || request.index > 4) {
+          throw new Error("index must be an integer between 1 and 4");
+        }
+      }
     }
   }
   if (action === "video") {
@@ -256,6 +481,7 @@ function validateActionRequest(action, request) {
       throw new Error("batch_size must be 1, 2, or 4");
     }
   }
+  return null;
 }
 
 function originTaskIDs(action, request) {
@@ -284,6 +510,27 @@ const STUDIO_CAPABILITY_TO_ACTION = {
 const STUDIO_MIDJOURNEY_ALLOWED_FIELDS = new Set([
   "prompt",
   "speed",
+  "version",
+  "hd",
+  "thinking",
+  "size",
+  "nsfw_check",
+  "stylize",
+  "chaos",
+  "weird",
+  "seed",
+  "negative_prompt",
+  "tile",
+  "iw",
+  "sw",
+  "sref",
+  "personalize",
+  "raw",
+  "style",
+  "niji",
+  "draft",
+  "customId",
+  "custom_id",
   "base64Array",
   "image_urls",
   "index",
@@ -318,8 +565,8 @@ export const native = {
       flat.speed = trimmed(params.mode).toLowerCase();
     }
     if (trimmed(envelope.prompt) && !flat.prompt) flat.prompt = trimmed(envelope.prompt);
-    const ratioCandidate = trimmed(params.aspect_ratio) || trimmed(params.size);
-    if (flat.prompt && /^\d+:\d+$/.test(ratioCandidate) && !/(?:^|\s)--ar(?:\s|$)/i.test(flat.prompt)) {
+    const ratioCandidate = trimmed(params.aspect_ratio);
+    if (!trimmed(flat.size) && flat.prompt && /^\d+:\d+$/.test(ratioCandidate) && !/(?:^|\s)--ar(?:\s|$)/i.test(flat.prompt)) {
       flat.prompt = flat.prompt + " --ar " + ratioCandidate;
     }
     if (trimmed(envelope.origin_task_id) && !flat.task_id && (FOLLOW_UP_ACTIONS.has(action) || action === "video")) {
@@ -378,9 +625,21 @@ export const native = {
     const request = object(ctx.body.value, "request body must be an object");
     const model = validateModel(request);
     const action = trimmed(ctx.action);
-    validateActionRequest(action, request);
+    const state = validateActionRequest(action, request);
     const body = Object.assign({}, request);
     delete body.model;
+    if (trimmed(body.customId) && !trimmed(body.custom_id)) {
+      body.custom_id = trimmed(body.customId);
+      delete body.customId;
+    }
+    if (action === "imagine" && state) {
+      if (state.autoSelectedV9 && !trimmed(body.version)) {
+        body.version = "9";
+      }
+      if (state.isV9 && trimmed(body.speed).toLowerCase() === "turbo") {
+        body.speed = "fast";
+      }
+    }
     const intent = { kind: "submit", model: model, action: action, requestBody: body };
     const origins = originTaskIDs(action, request);
     if (origins) intent.originTaskIds = origins;
@@ -400,6 +659,10 @@ export const native = {
 export function buildSubmitRequest(ctx) {
   const request = object(ctx.requestBody, "Midjourney request is required");
   const body = Object.assign({}, request);
+  if (trimmed(body.customId) && !trimmed(body.custom_id)) {
+    body.custom_id = trimmed(body.customId);
+    delete body.customId;
+  }
   if (trimmed(body.task_id)) body.task_id = upstreamOriginTaskID(ctx, body);
   return {
     url: ctx.baseUrl + actionPath(ctx.action),
