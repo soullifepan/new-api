@@ -183,7 +183,11 @@ func buildChannelListQuery(group string, statusFilter int, typeFilter int) *gorm
 	query = model.ApplyChannelGroupFilter(query, group)
 	query = applyChannelStatusFilter(query, statusFilter)
 	if typeFilter >= 0 {
-		query = query.Where("type = ?", typeFilter)
+		if constant.NormalizeChannelType(typeFilter) == constant.ChannelTypeElevenLabs {
+			query = query.Where("type IN ?", []int{constant.ChannelTypeElevenLabs, constant.LegacyChannelTypeElevenLabs})
+		} else {
+			query = query.Where("type = ?", typeFilter)
+		}
 	}
 	return query
 }
@@ -215,6 +219,11 @@ func GetChannelDefaultBaseURLs(c *gin.Context) {
 	baseURLs := make(map[int]string)
 	for channelType, baseURL := range constant.ChannelBaseURLs {
 		if baseURL != "" {
+			baseURLs[channelType] = baseURL
+		}
+	}
+	for _, channelType := range constant.PrivateChannelTypes() {
+		if baseURL, ok := constant.PrivateChannelBaseURL(channelType); ok && baseURL != "" {
 			baseURLs[channelType] = baseURL
 		}
 	}
@@ -460,9 +469,10 @@ func SearchChannels(c *gin.Context) {
 	}
 
 	if typeFilter >= 0 {
+		normalizedFilter := constant.NormalizeChannelType(typeFilter)
 		filtered := make([]*model.Channel, 0, len(channelData))
 		for _, ch := range channelData {
-			if ch.Type == typeFilter {
+			if constant.NormalizeChannelType(ch.Type) == normalizedFilter {
 				filtered = append(filtered, ch)
 			}
 		}
@@ -586,6 +596,7 @@ func validateChannel(channel *model.Channel, isAdd bool) error {
 	if channel == nil {
 		return fmt.Errorf("channel cannot be empty")
 	}
+	channel.Type = constant.NormalizeChannelType(channel.Type)
 
 	// 校验 channel settings
 	if err := channel.ValidateSettings(); err != nil {
@@ -825,6 +836,9 @@ func AddChannel(c *gin.Context) {
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if addChannelRequest.Channel != nil {
+		addChannelRequest.Channel.Type = constant.NormalizeChannelType(addChannelRequest.Channel.Type)
 	}
 
 	// Binding a plugin needs the same permission on a New API channel as the
@@ -1227,6 +1241,7 @@ func UpdateChannel(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	channel.Type = constant.NormalizeChannelType(channel.Type)
 	var requestData map[string]any
 	if err := common.Unmarshal(rawBody, &requestData); err != nil {
 		common.ApiError(c, err)
@@ -1848,6 +1863,7 @@ func CopyChannel(c *gin.Context) {
 	// clone channel
 	clone := *origin // shallow copy is sufficient as we will overwrite primitives
 	clone.Id = 0     // let DB auto-generate
+	clone.Type = constant.NormalizeChannelType(clone.Type)
 	clone.CreatedTime = common.GetTimestamp()
 	clone.Name = origin.Name + suffix
 	clone.TestTime = 0

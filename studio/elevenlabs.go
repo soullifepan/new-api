@@ -194,7 +194,8 @@ func ParseElevenLabsRequest(operation ElevenLabsOperation, body []byte) (*Eleven
 // for the caller to refund.
 func RelayElevenLabs(c *gin.Context, info *relaycommon.RelayInfo, request *ElevenLabsRequest) *types.NewAPIError {
 	info.InitChannelMeta(c)
-	if info.ChannelType != constant.ChannelTypeOpenAI && info.ChannelType != constant.ChannelTypeElevenLabs {
+	channelType := constant.NormalizeChannelType(info.ChannelType)
+	if channelType != constant.ChannelTypeOpenAI && channelType != constant.ChannelTypeElevenLabs {
 		return types.NewError(fmt.Errorf("channel does not support %s", c.Request.URL.Path), types.ErrorCodeInvalidRequest, types.ErrOptionWithSkipRetry())
 	}
 	if err := helper.ModelMappedHelper(c, info, request); err != nil {
@@ -202,7 +203,7 @@ func RelayElevenLabs(c *gin.Context, info *relaycommon.RelayInfo, request *Eleve
 	}
 	var body []byte
 	var err error
-	if request.Operation == ElevenLabsSpeechWithTimestamps && info.ChannelType == constant.ChannelTypeElevenLabs {
+	if request.Operation == ElevenLabsSpeechWithTimestamps && channelType == constant.ChannelTypeElevenLabs {
 		voiceID := strings.TrimSpace(gjson.GetBytes(request.body, "voice").String())
 		if voiceID == "" {
 			return types.NewError(errors.New("voice is required"), types.ErrorCodeInvalidRequest, types.ErrOptionWithStatusCode(http.StatusBadRequest), types.ErrOptionWithSkipRetry())

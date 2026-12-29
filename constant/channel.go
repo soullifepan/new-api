@@ -61,7 +61,6 @@ const (
 	ChannelTypeTaskPlugin     = 61
 	ChannelTypeVLLM           = 62
 	ChannelTypeSGLang         = 63
-	ChannelTypeElevenLabs     = 64
 	ChannelTypeDummy          // this one is only for count, do not add any channel after this
 
 )
@@ -133,10 +132,12 @@ var ChannelBaseURLs = []string{
 	"",                                          //61
 	"",                                          //62
 	"",                                          //63
-	"https://api.elevenlabs.io",                 //64
 }
 
 func GetChannelBaseURL(channelType int) string {
+	if baseURL, ok := PrivateChannelBaseURL(channelType); ok {
+		return baseURL
+	}
 	if channelType < 0 || channelType >= len(ChannelBaseURLs) {
 		return ""
 	}
@@ -204,10 +205,12 @@ var ChannelTypeNames = map[int]string{
 	ChannelTypeTaskPlugin:     "Task Plugin",
 	ChannelTypeVLLM:           "vLLM",
 	ChannelTypeSGLang:         "SGLang",
-	ChannelTypeElevenLabs:     "ElevenLabs",
 }
 
 func GetChannelTypeName(channelType int) string {
+	if name, ok := PrivateChannelTypeName(channelType); ok {
+		return name
+	}
 	if name, ok := ChannelTypeNames[channelType]; ok {
 		return name
 	}

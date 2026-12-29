@@ -35,11 +35,14 @@ var channelId2Models map[int][]string
 
 func init() {
 	// https://platform.openai.com/docs/models/model-endpoint-compatibility
-	for i := range constant.APITypeDummy {
-		if i == constant.APITypeAIProxyLibrary {
-			continue
+	appendModelsForAPIType := func(apiType int) {
+		if apiType == constant.APITypeAIProxyLibrary {
+			return
 		}
-		adaptor := relay.GetAdaptor(i)
+		adaptor := relay.GetAdaptor(apiType)
+		if adaptor == nil {
+			return
+		}
 		channelName := adaptor.GetChannelName()
 		modelNames := adaptor.GetModelList()
 		for _, modelName := range modelNames {
@@ -50,6 +53,12 @@ func init() {
 				OwnedBy: channelName,
 			})
 		}
+	}
+	for i := range constant.APITypeDummy {
+		appendModelsForAPIType(i)
+	}
+	for _, apiType := range constant.PrivateAPITypes() {
+		appendModelsForAPIType(apiType)
 	}
 	for _, modelName := range ai360.ModelList {
 		openAIModels = append(openAIModels, dto.OpenAIModels{
@@ -96,25 +105,34 @@ func init() {
 		openAIModelsMap[aiModel.Id] = aiModel
 	}
 	channelId2Models = make(map[int][]string)
-	for i := 1; i <= constant.ChannelTypeDummy; i++ {
-		apiType, success := common.ChannelType2APIType(i)
+	registerChannelModels := func(channelType int) {
+		apiType, success := common.ChannelType2APIType(channelType)
 		if !success || apiType == constant.APITypeAIProxyLibrary {
-			if models := channelTypePluginModels(i); len(models) > 0 {
-				channelId2Models[i] = models
+			if models := channelTypePluginModels(channelType); len(models) > 0 {
+				channelId2Models[channelType] = models
 			}
-			continue
+			return
+		}
+		adaptor := relay.GetAdaptor(apiType)
+		if adaptor == nil {
+			return
 		}
 		meta := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{
-			ChannelType: i,
+			ChannelType: channelType,
 		}}
-		adaptor := relay.GetAdaptor(apiType)
 		adaptor.Init(meta)
-		channelId2Models[i] = adaptor.GetModelList()
-		if len(channelId2Models[i]) == 0 {
-			if models := channelTypePluginModels(i); len(models) > 0 {
-				channelId2Models[i] = models
+		channelId2Models[channelType] = adaptor.GetModelList()
+		if len(channelId2Models[channelType]) == 0 {
+			if models := channelTypePluginModels(channelType); len(models) > 0 {
+				channelId2Models[channelType] = models
 			}
 		}
+	}
+	for i := 1; i <= constant.ChannelTypeDummy; i++ {
+		registerChannelModels(i)
+	}
+	for _, channelType := range constant.PrivateChannelTypes() {
+		registerChannelModels(channelType)
 	}
 	openAIModels = lo.UniqBy(openAIModels, func(m dto.OpenAIModels) string {
 		return m.Id
@@ -351,6 +369,11 @@ func DashboardListModels(c *gin.Context) {
 		modelsByChannel[channelType] = append([]string(nil), models...)
 	}
 	for channelType := 1; channelType <= constant.ChannelTypeDummy; channelType++ {
+		if models := channelTypePluginModels(channelType); len(models) > 0 {
+			modelsByChannel[channelType] = models
+		}
+	}
+	for _, channelType := range constant.PrivateChannelTypes() {
 		if models := channelTypePluginModels(channelType); len(models) > 0 {
 			modelsByChannel[channelType] = models
 		}

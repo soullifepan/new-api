@@ -525,6 +525,9 @@ func BatchInsertChannels(channels []Channel) error {
 	}()
 
 	// Keep each chunk backed by channels so generated IDs reach the caller.
+	for i := range channels {
+		channels[i].Type = constant.NormalizeChannelType(channels[i].Type)
+	}
 	for chunk := range slices.Chunk(channels, 50) {
 		if err := tx.Create(&chunk).Error; err != nil {
 			tx.Rollback()
@@ -613,6 +616,7 @@ func (channel *Channel) GetStatusCodeMapping() string {
 }
 
 func (channel *Channel) Insert() error {
+	channel.Type = constant.NormalizeChannelType(channel.Type)
 	var err error
 	err = DB.Create(channel).Error
 	if err != nil {
@@ -627,6 +631,7 @@ func (channel *Channel) Insert() error {
 // UpdateChannelLocked, so an edit never writes back a key a refresh replaced
 // after the edit read it.
 func (channel *Channel) Update() error {
+	channel.Type = constant.NormalizeChannelType(channel.Type)
 	// If this is a multi-key channel, recalculate MultiKeySize based on the stored key list to avoid inconsistency after editing keys
 	if channel.ChannelInfo.IsMultiKey {
 		var keyStr string

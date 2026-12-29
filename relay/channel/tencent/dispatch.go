@@ -21,7 +21,7 @@ func (a *DispatchAdaptor) Init(info *relaycommon.RelayInfo) {
 		a.Adaptor = &Adaptor{}
 	} else {
 		a.Adaptor = &openai.Adaptor{}
-		if info.ChannelBaseUrl == "" || info.ChannelBaseUrl == constant.ChannelBaseURLs[constant.ChannelTypeTencent] {
+		if info.ChannelBaseUrl == "" || info.ChannelBaseUrl == constant.GetChannelBaseURL(constant.ChannelTypeTencent) {
 			info.ChannelBaseUrl = tokenHubBaseURL
 		}
 	}

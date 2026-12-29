@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { formatCurrencyFromUSD, formatQuotaWithCurrency } from '@/lib/currency'
 import { formatTimestampToDate } from '@/lib/format'
 
+import { PRIVATE_CHANNEL_TYPE_ICONS } from '../channel-private'
 import {
   CHANNEL_STATUS_CONFIG,
   CHANNEL_TYPES,
@@ -26,6 +27,7 @@ import {
   RESPONSE_TIME_CONFIG,
   RESPONSE_TIME_THRESHOLDS,
   TYPE_TO_KEY_PROMPT,
+  normalizeChannelType,
 } from '../constants'
 import type { Channel, ChannelSettings, ChannelOtherSettings } from '../types'
 
@@ -37,7 +39,8 @@ import type { Channel, ChannelSettings, ChannelOtherSettings } from '../types'
  * Get human-readable channel type label
  */
 export function getChannelTypeLabel(type: number): string {
-  return CHANNEL_TYPES[type as keyof typeof CHANNEL_TYPES] || 'Unknown'
+  const normalized = normalizeChannelType(type)
+  return CHANNEL_TYPES[normalized as keyof typeof CHANNEL_TYPES] || 'Unknown'
 }
 
 /**
@@ -45,7 +48,9 @@ export function getChannelTypeLabel(type: number): string {
  * Maps channel types to Lobe icon names using type number (language-independent)
  */
 export function getChannelTypeIcon(type: number): string {
+  const normalized = normalizeChannelType(type)
   const TYPE_TO_ICON: Record<number, string> = {
+    ...PRIVATE_CHANNEL_TYPE_ICONS,
     // OpenAI family
     1: 'OpenAI', // OpenAI
     6: 'OpenAI', // OpenAIMax
@@ -122,7 +127,7 @@ export function getChannelTypeIcon(type: number): string {
     9: 'OpenAI', // AILS
   }
 
-  return TYPE_TO_ICON[type] || 'OpenAI'
+  return TYPE_TO_ICON[normalized] || 'OpenAI'
 }
 
 // ============================================================================

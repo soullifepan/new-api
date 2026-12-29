@@ -201,10 +201,18 @@ func GetContextKeyString(c *gin.Context, key constant.ContextKey) string {
 // them readable. The port keeps a configured localhost upstream apart from the
 // Ollama preset.
 var presetUpstreamHosts = sync.OnceValue(func() map[string]struct{} {
-	hosts := make(map[string]struct{}, len(constant.ChannelBaseURLs))
+	privateTypes := constant.PrivateChannelTypes()
+	hosts := make(map[string]struct{}, len(constant.ChannelBaseURLs)+len(privateTypes))
 	for _, baseURL := range constant.ChannelBaseURLs {
 		if parsed, err := url.Parse(baseURL); err == nil && parsed.Host != "" {
 			hosts[strings.ToLower(parsed.Host)] = struct{}{}
+		}
+	}
+	for _, channelType := range privateTypes {
+		if baseURL, ok := constant.PrivateChannelBaseURL(channelType); ok && baseURL != "" {
+			if parsed, err := url.Parse(baseURL); err == nil && parsed.Host != "" {
+				hosts[strings.ToLower(parsed.Host)] = struct{}{}
+			}
 		}
 	}
 	return hosts

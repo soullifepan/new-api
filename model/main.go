@@ -396,6 +396,9 @@ func migrateDB() error {
 	if err := InitializeExternalIdentityClaims(); err != nil {
 		return err
 	}
+	if err := MigrateChannelTypeElevenLabs1001(DB); err != nil {
+		return fmt.Errorf("migrate ElevenLabs channel type 64 -> 1001: %w", err)
+	}
 	if common.UsingMainDatabase(common.DatabaseTypeSQLite) {
 		if err := ensureSubscriptionPlanTableSQLite(); err != nil {
 			return err

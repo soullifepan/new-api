@@ -50,6 +50,9 @@ import (
 )
 
 func GetAdaptor(apiType int) channel.Adaptor {
+	if adaptor := getPrivateAdaptor(apiType); adaptor != nil {
+		return adaptor
+	}
 	switch apiType {
 	case constant.APITypeAli:
 		return &ali.Adaptor{}
@@ -125,10 +128,16 @@ func GetAdaptor(apiType int) channel.Adaptor {
 		return &sub2api.Adaptor{}
 	case constant.APITypeNewAPI:
 		return &newapi.Adaptor{}
-	case constant.APITypeElevenLabs:
-		return &elevenlabs.Adaptor{}
 	case constant.APITypeProviderPlugin:
 		return &providerplugin.Adaptor{}
+	}
+	return nil
+}
+
+func getPrivateAdaptor(apiType int) channel.Adaptor {
+	switch apiType {
+	case constant.APITypeElevenLabs:
+		return &elevenlabs.Adaptor{}
 	}
 	return nil
 }

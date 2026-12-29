@@ -7,6 +7,7 @@ import (
 
 	"github.com/MoeForge/moego/regexp"
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/setting/config"
 )
 
@@ -29,8 +30,13 @@ func (p ChatCompletionsToResponsesPolicy) IsChannelEnabled(channelID int, channe
 	if channelID > 0 && len(p.ChannelIDs) > 0 && slices.Contains(p.ChannelIDs, channelID) {
 		return true
 	}
-	if channelType > 0 && len(p.ChannelTypes) > 0 && slices.Contains(p.ChannelTypes, channelType) {
-		return true
+	if channelType > 0 && len(p.ChannelTypes) > 0 {
+		normalized := constant.NormalizeChannelType(channelType)
+		if slices.ContainsFunc(p.ChannelTypes, func(t int) bool {
+			return constant.NormalizeChannelType(t) == normalized
+		}) {
+			return true
+		}
 	}
 	return false
 }

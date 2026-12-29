@@ -30,6 +30,7 @@ import {
   FIELD_PASSTHROUGH_TYPES,
   MODEL_FETCHABLE_TYPES,
   OPENAI_FIELD_PASSTHROUGH_TYPES,
+  normalizeChannelType,
 } from '../constants'
 import type { Channel } from '../types'
 import {
@@ -646,7 +647,7 @@ export function transformChannelToFormDefaults(
 
   return {
     name: channel.name || '',
-    type: channel.type,
+    type: normalizeChannelType(channel.type),
     base_url: channel.base_url || '',
     key: '', // Never populate key from backend for security
     openai_organization: channel.openai_organization || '',
@@ -947,7 +948,7 @@ export function transformFormDataToCreatePayload(formData: ChannelFormValues): {
 
   const channel: Partial<Channel> = {
     name: formData.name,
-    type: formData.type,
+    type: normalizeChannelType(formData.type),
     base_url: normalizeBaseUrl(formData.base_url) || null,
     key: formData.key,
     openai_organization: formData.openai_organization || null,
@@ -996,7 +997,7 @@ export function transformFormDataToUpdatePayload(
   const payload: Partial<Channel> = {
     id: channelId,
     name: formData.name,
-    type: formData.type,
+    type: normalizeChannelType(formData.type),
     base_url: normalizeBaseUrl(formData.base_url) || null,
     openai_organization: formData.openai_organization || null,
     models: formData.models,

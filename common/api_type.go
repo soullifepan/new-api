@@ -3,6 +3,9 @@ package common
 import "github.com/QuantumNous/new-api/constant"
 
 func ChannelType2APIType(channelType int) (int, bool) {
+	if apiType, ok := constant.PrivateChannelType2APIType(channelType); ok {
+		return apiType, true
+	}
 	apiType := -1
 	switch channelType {
 	case constant.ChannelTypeOpenAI:
@@ -81,8 +84,6 @@ func ChannelType2APIType(channelType int) (int, bool) {
 		apiType = constant.APITypeSub2API
 	case constant.ChannelTypeNewAPI:
 		apiType = constant.APITypeNewAPI
-	case constant.ChannelTypeElevenLabs:
-		apiType = constant.APITypeElevenLabs
 	}
 	if apiType == -1 {
 		// Task plugin channels are served by the task relay and must never

@@ -116,14 +116,15 @@ func ParseElevenLabsVoiceRequest(operation ElevenLabsVoiceOperation, contentType
 
 func RelayElevenLabsVoice(c *gin.Context, info *relaycommon.RelayInfo, request *ElevenLabsVoiceRequest) *types.NewAPIError {
 	info.InitChannelMeta(c)
-	if info.ChannelType != constant.ChannelTypeOpenAI && info.ChannelType != constant.ChannelTypeElevenLabs {
+	channelType := constant.NormalizeChannelType(info.ChannelType)
+	if channelType != constant.ChannelTypeOpenAI && channelType != constant.ChannelTypeElevenLabs {
 		return types.NewError(fmt.Errorf("channel does not support %s", c.Request.URL.Path), types.ErrorCodeInvalidRequest, types.ErrOptionWithSkipRetry())
 	}
 	if err := helper.ModelMappedHelper(c, info, request); err != nil {
 		return types.NewError(err, types.ErrorCodeChannelModelMappedError, types.ErrOptionWithSkipRetry())
 	}
 
-	if info.ChannelType == constant.ChannelTypeElevenLabs {
+	if channelType == constant.ChannelTypeElevenLabs {
 		switch request.Operation {
 		case ElevenLabsVoiceClone:
 			info.RequestURLPath = "/v1/voices/add"

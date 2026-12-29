@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/setting/config"
 )
 
@@ -94,7 +95,16 @@ func (s *Scope) Covers(model, base string, channelType int) bool {
 	if len(s.Models) > 0 && !slices.Contains(s.Models, base) && !slices.Contains(s.Models, model) {
 		return false
 	}
-	return len(s.ChannelTypes) == 0 || channelType > 0 && slices.Contains(s.ChannelTypes, channelType)
+	if len(s.ChannelTypes) == 0 {
+		return true
+	}
+	if channelType <= 0 {
+		return false
+	}
+	normalized := constant.NormalizeChannelType(channelType)
+	return slices.ContainsFunc(s.ChannelTypes, func(t int) bool {
+		return constant.NormalizeChannelType(t) == normalized
+	})
 }
 
 // Equal reports whether the scope holds the same models and channel types,

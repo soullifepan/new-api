@@ -17,9 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import {
+  CHANNEL_TYPE_ELEVENLABS,
   CHANNEL_TYPES,
   CHANNEL_TYPE_VLLM,
   CHANNEL_TYPE_SGLANG,
+  normalizeChannelType,
 } from '../constants'
 
 // ============================================================================
@@ -180,16 +182,25 @@ export const CHANNEL_TYPE_CONFIGS: Record<number, ChannelTypeConfig> = {
       models: 'Models',
     },
   },
+  [CHANNEL_TYPE_ELEVENLABS]: {
+    id: CHANNEL_TYPE_ELEVENLABS,
+    name: CHANNEL_TYPES[CHANNEL_TYPE_ELEVENLABS],
+    icon: 'ElevenLabs',
+    hints: {
+      key: 'ElevenLabs API Key',
+    },
+  },
 }
 
 /**
  * Get configuration for a channel type
  */
 export function getChannelTypeConfig(type: number): ChannelTypeConfig {
+  const normalized = normalizeChannelType(type)
   return (
-    CHANNEL_TYPE_CONFIGS[type] || {
-      id: type,
-      name: CHANNEL_TYPES[type as keyof typeof CHANNEL_TYPES] || 'Unknown',
+    CHANNEL_TYPE_CONFIGS[normalized] || {
+      id: normalized,
+      name: CHANNEL_TYPES[normalized as keyof typeof CHANNEL_TYPES] || 'Unknown',
       icon: 'openai',
     }
   )
@@ -199,28 +210,28 @@ export function getChannelTypeConfig(type: number): ChannelTypeConfig {
  * Check if channel type requires organization field
  */
 export function requiresOrganization(type: number): boolean {
-  return CHANNEL_TYPE_CONFIGS[type]?.requiresOrganization || false
+  return CHANNEL_TYPE_CONFIGS[normalizeChannelType(type)]?.requiresOrganization || false
 }
 
 /**
  * Check if channel type requires region configuration
  */
 export function requiresRegion(type: number): boolean {
-  return CHANNEL_TYPE_CONFIGS[type]?.requiresRegion || false
+  return CHANNEL_TYPE_CONFIGS[normalizeChannelType(type)]?.requiresRegion || false
 }
 
 /**
  * Get hints for channel type
  */
 export function getChannelTypeHints(type: number) {
-  return CHANNEL_TYPE_CONFIGS[type]?.hints || {}
+  return CHANNEL_TYPE_CONFIGS[normalizeChannelType(type)]?.hints || {}
 }
 
 /**
  * Validate API key format for channel type
  */
 export function validateKeyFormat(type: number, key: string): boolean {
-  const config = CHANNEL_TYPE_CONFIGS[type]
+  const config = CHANNEL_TYPE_CONFIGS[normalizeChannelType(type)]
   if (!config?.validation) return true
 
   const { keyFormat, keyMinLength } = config.validation

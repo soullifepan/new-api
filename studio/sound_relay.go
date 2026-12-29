@@ -84,7 +84,8 @@ func SoundQuota(info *relaycommon.RelayInfo, seconds float64) (int, error) {
 // binary success. No generation retry is performed, including on local errors.
 func RelayElevenLabsSound(c *gin.Context, info *relaycommon.RelayInfo, request *ElevenLabsSoundRequest) *types.NewAPIError {
 	info.InitChannelMeta(c)
-	if info.ChannelType != constant.ChannelTypeOpenAI && info.ChannelType != constant.ChannelTypeElevenLabs {
+	channelType := constant.NormalizeChannelType(info.ChannelType)
+	if channelType != constant.ChannelTypeOpenAI && channelType != constant.ChannelTypeElevenLabs {
 		return types.NewErrorWithStatusCode(errors.New("channel does not support sound generation"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	// Apply the existing mapping algorithm to the selected internal version only.
