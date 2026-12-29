@@ -173,10 +173,6 @@ export const STATIC_I18N_KEYS = [
   'Not matched',
 
   'Account deletion',
-  'Partner program',
-  'View partner eligibility, referrals, commissions, and payouts.',
-  'Apply to the partner program and request payouts.',
-  'Request temporary credentials for your storage uploads.',
   // Model management and metadata synchronization
   'No matching channels',
   'Metadata only',

@@ -28,8 +28,9 @@ import ru from './locales/ru.json'
 import vi from './locales/vi.json'
 import zhTW from './locales/zh-TW.json'
 import zhCN from './locales/zh.json'
+import { withPrivateLocales } from './locales-private'
 
-export const resources = {
+export const resources = withPrivateLocales({
   en,
   zhCN,
   fr,
@@ -37,7 +38,7 @@ export const resources = {
   ja,
   vi,
   zhTW,
-} as const
+})
 
 i18n
   .use(LanguageDetector)
