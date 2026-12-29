@@ -249,16 +249,14 @@ func RefreshLoginSession(rawRefreshToken, expectedSID, ip, userAgent string) (*A
 	if session.Status != model.UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= time.Now().Unix() {
 		return nil, nil, ErrLoginSessionRevoked
 	}
-	userCache, err := model.GetUserCache(session.UserID)
-	if err != nil {
-		return nil, nil, err
-	}
 	currentUser, err := model.GetSelfUserById(session.UserID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if userCache.Status != common.UserStatusEnabled || userCache.AuthVersion != session.UserAuthVersion ||
-		currentUser.Status != common.UserStatusEnabled || currentUser.AuthVersion != session.UserAuthVersion {
+	if err := model.VerifyUserAuthState(session.UserID, currentUser.AuthVersion); err != nil {
+		return nil, nil, err
+	}
+	if currentUser.Status != common.UserStatusEnabled || currentUser.AuthVersion != session.UserAuthVersion {
 		_, _ = model.RevokeUserSession(session.UserID, session.SID, "user_security_changed")
 		return nil, nil, ErrLoginSessionRevoked
 	}
@@ -273,7 +271,7 @@ func RefreshLoginSession(rawRefreshToken, expectedSID, ip, userAgent string) (*A
 			}
 			return bundle, currentUser, nil
 		}
-		if errors.Is(err, model.ErrUserSessionRefreshReuse) {
+		if errors.Is(err, model.ErrUserSessionInactive) || errors.Is(err, model.ErrUserSessionRefreshReuse) {
 			return nil, nil, ErrLoginSessionRevoked
 		}
 		if errors.Is(err, model.ErrUserSessionRefreshInvalid) {
@@ -472,7 +470,7 @@ func authSessionErrorCode(err error) (int, string) {
 		return http.StatusConflict, "AUTH_REFRESH_RACE"
 	case errors.Is(err, ErrAuthTokenExpired):
 		return http.StatusUnauthorized, "AUTH_TOKEN_EXPIRED"
-	case errors.Is(err, ErrLoginSessionRevoked):
+	case errors.Is(err, ErrLoginSessionRevoked), errors.Is(err, model.ErrUserSessionInactive):
 		return http.StatusUnauthorized, "AUTH_SESSION_REVOKED"
 	case errors.Is(err, ErrRefreshTokenInvalid), errors.Is(err, ErrAuthTokenInvalid):
 		return http.StatusUnauthorized, "AUTH_UNAUTHORIZED"

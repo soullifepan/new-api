@@ -129,6 +129,28 @@ func getUserAuthVersionFloor(userId int) (int64, error) {
 	return floor, nil
 }
 
+// VerifyUserAuthState checks that the caller's database auth version has not
+// fallen behind Redis's pending deny fence or committed version floor. It does
+// not hydrate user cache or consult wallet batch markers. If Redis is
+// unavailable, it logs and degrades to the caller's database row check.
+func VerifyUserAuthState(userId int, authVersion int64) error {
+	if !common.RedisEnabled {
+		return nil
+	}
+	if userId <= 0 || authVersion <= 0 {
+		return fmt.Errorf("invalid user auth state")
+	}
+	floor, err := getUserAuthVersionFloor(userId)
+	if err != nil {
+		common.SysLog(common.LogText("failed to read user auth version floor from Redis, falling back to DB check: user_id=%d error=%v", userId, err))
+		return nil
+	}
+	if floor > authVersion {
+		return ErrUserAuthCachePending
+	}
+	return nil
+}
+
 // SetUserAuthVersionFence publishes a fail-closed version before a restrictive
 // database update. Pending fences expire only after every pre-existing user
 // hash must have expired; a committed update is promoted separately to a

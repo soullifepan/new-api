@@ -25,8 +25,11 @@ func GetTransferableWalletQuota(userID int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	cutoff := walletBatchNow().Unix() - walletBatchMarkerLeaseTTLSeconds()
 	var pending int64
-	if err := DB.Model(&WalletBatchMarker{}).Where("user_id = ?", userID).Count(&pending).Error; err != nil {
+	if err := DB.Model(&WalletBatchMarker{}).
+		Where("user_id = ? AND (instance_id = ? OR updated_at = 0 OR updated_at >= ?)", userID, walletBatchInstanceID, cutoff).
+		Count(&pending).Error; err != nil {
 		return 0, err
 	}
 	if pending != 0 {
@@ -132,6 +135,11 @@ func TransferWalletQuota(sourceID, targetID, actorID, actorRole, quota int, requ
 		}
 	}()
 
+	now := walletBatchNow().Unix()
+	if err := stampLegacyWalletBatchMarkers([]int{sourceID, targetID}, now); err != nil {
+		return nil, err
+	}
+
 	var transfer WalletTransfer
 	created := false
 	err = DB.Transaction(func(tx *gorm.DB) error {
@@ -179,6 +187,9 @@ func TransferWalletQuota(sourceID, targetID, actorID, actorRole, quota int, requ
 			if result.Error != nil {
 				return result.Error
 			}
+		}
+		if err := reclaimStaleWalletBatchMarkersTx(tx, []int{sourceID, targetID}, now); err != nil {
+			return err
 		}
 		var pending []WalletBatchMarker
 		if err := lockForUpdate(tx).Where("user_id IN ?", []int{sourceID, targetID}).Find(&pending).Error; err != nil {

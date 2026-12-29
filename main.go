@@ -269,6 +269,13 @@ func main() {
 	} else if err := controller.WaitForAccountEmails(ctx); err != nil {
 		common.SysError(common.LogText("Timed out waiting for account emails during shutdown"))
 	}
+	if common.BatchUpdateEnabled {
+		batchShutdownCtx, batchShutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		if err := model.ShutdownBatchUpdater(batchShutdownCtx); err != nil {
+			common.SysError(common.LogText("failed to shutdown batch updater: %v", err))
+		}
+		batchShutdownCancel()
+	}
 	// 内存中的看板数据保存入库，避免重启丢失未落库数据 (issue #5679)
 	if common.DataExportEnabled {
 		model.SaveQuotaDataCache()

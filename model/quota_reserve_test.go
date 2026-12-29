@@ -1,6 +1,10 @@
 package model
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -9,6 +13,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -64,7 +69,11 @@ func resetBatchUpdateTestState(t *testing.T) {
 	require.NoError(t, DB.AutoMigrate(&WalletBatchMarker{}))
 	require.NoError(t, DB.Exec("DELETE FROM wallet_batch_markers").Error)
 	oldBatchEnabled := common.BatchUpdateEnabled
+	oldTTLOverride := walletBatchMarkerLeaseTTLOverride
+	oldNow := walletBatchNow
 	common.BatchUpdateEnabled = false
+	walletBatchMarkerLeaseTTLOverride = 0
+	walletBatchNow = time.Now
 	for i := range BatchUpdateTypeCount {
 		batchUpdateLocks[i].Lock()
 		batchUpdateStores[i] = make(map[int]int)
@@ -72,6 +81,8 @@ func resetBatchUpdateTestState(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		walletBatchUncertain.Clear()
+		walletBatchMarkerLeaseTTLOverride = oldTTLOverride
+		walletBatchNow = oldNow
 		require.NoError(t, DB.Exec("DELETE FROM wallet_batch_markers").Error)
 		common.BatchUpdateEnabled = oldBatchEnabled
 		for i := range BatchUpdateTypeCount {
@@ -172,7 +183,7 @@ func TestRedisBatchCacheMissRebuildsUnflushedBalance(t *testing.T) {
 	batchUpdate()
 	assert.Equal(t, 2, getUserQuotaFromDB(t, user.Id))
 
-	require.NoError(t, DB.Create(&WalletBatchMarker{UserID: user.Id, InstanceID: "another-instance"}).Error)
+	require.NoError(t, DB.Create(&WalletBatchMarker{UserID: user.Id, InstanceID: "another-instance", UpdatedAt: time.Now().Unix()}).Error)
 	require.NoError(t, common.RedisDelKey(getUserCacheKey(user.Id)))
 	_, err = GetUserCache(user.Id)
 	assert.ErrorIs(t, err, ErrWalletQuotaPending)
@@ -463,4 +474,232 @@ func TestWalletTransferReserveIsFixedUSD(t *testing.T) {
 	reserve, err = WalletTransferReserveQuota()
 	require.NoError(t, err)
 	assert.Equal(t, 10000000, reserve)
+}
+
+func TestWalletBatchMarkerLeaseReclaimAndShutdown(t *testing.T) {
+	truncateTables(t)
+	resetBatchUpdateTestState(t)
+	useUserCacheMiniRedis(t)
+	oldUnit := common.QuotaPerUnit
+	oldDisplay := operation_setting.GetGeneralSetting().QuotaDisplayType
+	oldInterval := common.BatchUpdateInterval
+	common.QuotaPerUnit = 1
+	common.BatchUpdateEnabled = true
+	common.BatchUpdateInterval = 1
+	operation_setting.GetGeneralSetting().QuotaDisplayType = operation_setting.QuotaDisplayTypeTokens
+	t.Cleanup(func() {
+		common.QuotaPerUnit = oldUnit
+		operation_setting.GetGeneralSetting().QuotaDisplayType = oldDisplay
+		common.BatchUpdateInterval = oldInterval
+	})
+	require.NoError(t, DB.AutoMigrate(&WalletTransfer{}))
+	t.Cleanup(func() { require.NoError(t, DB.Exec("DELETE FROM wallet_transfers").Error) })
+
+	// Verify fixed 180s lease TTL regardless of local BatchUpdateInterval.
+	assert.Equal(t, 180*time.Second, getWalletBatchMarkerLeaseTTL())
+
+	fakeNow := time.Unix(1_700_000_000, 0)
+	walletBatchNow = func() time.Time { return fakeNow }
+	now := fakeNow.Unix()
+	ttlSeconds := walletBatchMarkerLeaseTTLSeconds()
+	recipient := createReserveTestUser(t, 0)
+
+	var errLogBuf bytes.Buffer
+	common.LogWriterMu.Lock()
+	previousErrWriter := gin.DefaultErrorWriter
+	gin.DefaultErrorWriter = &errLogBuf
+	common.LogWriterMu.Unlock()
+	t.Cleanup(func() {
+		common.LogWriterMu.Lock()
+		gin.DefaultErrorWriter = previousErrWriter
+		common.LogWriterMu.Unlock()
+	})
+
+	// 1. D1: Legacy marker (updated_at=0) is stamped to now on first inspection and
+	// kept alive (ErrWalletQuotaPending), then reclaimed only after a full TTL elapses.
+	legacyUser := createReserveTestUser(t, 100)
+	require.NoError(t, DB.Create(&WalletBatchMarker{
+		UserID:     legacyUser.Id,
+		InstanceID: "crashed-legacy-instance",
+		UpdatedAt:  0,
+	}).Error)
+	available, err := GetTransferableWalletQuota(legacyUser.Id)
+	require.NoError(t, err)
+	assert.Zero(t, available, "updated_at=0 must be treated as pending before TTL elapses")
+	require.NoError(t, common.RedisDelKey(getUserCacheKey(legacyUser.Id)))
+	_, err = GetUserCache(legacyUser.Id)
+	assert.ErrorIs(t, err, ErrWalletQuotaPending)
+
+	var stamped WalletBatchMarker
+	require.NoError(t, DB.Where("user_id = ? AND instance_id = ?", legacyUser.Id, "crashed-legacy-instance").First(&stamped).Error)
+	assert.Equal(t, now, stamped.UpdatedAt, "first inspection must stamp updated_at=0 to now")
+
+	// Advance time past full lease TTL; marker is now reclaimed and logged.
+	fakeNow = fakeNow.Add(getWalletBatchMarkerLeaseTTL() + time.Second)
+	now = fakeNow.Unix()
+	errLogBuf.Reset()
+	cached, err := GetUserCache(legacyUser.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 100, cached.Quota)
+	var remaining int64
+	require.NoError(t, DB.Model(&WalletBatchMarker{}).Where("user_id = ?", legacyUser.Id).Count(&remaining).Error)
+	assert.Zero(t, remaining)
+	assert.Contains(t, errLogBuf.String(), fmt.Sprintf("user_id=%d", legacyUser.Id))
+	assert.Contains(t, errLogBuf.String(), "instance_id=crashed-legacy-instance")
+	assert.Contains(t, errLogBuf.String(), "age=")
+
+	// 2. Expired marker from another instance is reclaimed during transfer with structured log.
+	expiredUser := createReserveTestUser(t, 100)
+	require.NoError(t, DB.Create(&WalletBatchMarker{
+		UserID:     expiredUser.Id,
+		InstanceID: "crashed-expired-instance",
+		UpdatedAt:  now - ttlSeconds - 5,
+	}).Error)
+	errLogBuf.Reset()
+	_, err = TransferWalletQuota(expiredUser.Id, recipient.Id, expiredUser.Id, common.RoleCommonUser, 30, "wallet-reclaim-expired")
+	require.NoError(t, err)
+	assert.Equal(t, 70, getUserQuotaFromDB(t, expiredUser.Id))
+	require.NoError(t, DB.Model(&WalletBatchMarker{}).Where("user_id = ?", expiredUser.Id).Count(&remaining).Error)
+	assert.Zero(t, remaining)
+	assert.Contains(t, errLogBuf.String(), fmt.Sprintf("user_id=%d", expiredUser.Id))
+	assert.Contains(t, errLogBuf.String(), "instance_id=crashed-expired-instance")
+
+	// 3. Live marker from another instance is NOT reclaimed.
+	liveUser := createReserveTestUser(t, 100)
+	require.NoError(t, DB.Create(&WalletBatchMarker{
+		UserID:     liveUser.Id,
+		InstanceID: "live-peer-instance",
+		UpdatedAt:  now,
+	}).Error)
+	available, err = GetTransferableWalletQuota(liveUser.Id)
+	require.NoError(t, err)
+	assert.Zero(t, available)
+	require.NoError(t, common.RedisDelKey(getUserCacheKey(liveUser.Id)))
+	_, err = GetUserCache(liveUser.Id)
+	assert.ErrorIs(t, err, ErrWalletQuotaPending)
+	_, err = TransferWalletQuota(liveUser.Id, recipient.Id, liveUser.Id, common.RoleCommonUser, 10, "wallet-live-peer-blocked")
+	assert.ErrorIs(t, err, ErrWalletTransferUnavailable)
+	require.NoError(t, DB.Model(&WalletBatchMarker{}).Where("user_id = ?", liveUser.Id).Count(&remaining).Error)
+	assert.Equal(t, int64(1), remaining)
+
+	// 4. M2: Early marker reclaim during flush (RowsAffected == 0) still commits debit,
+	// invalidates Redis cache, and logs a structured error.
+	earlyReclaimUser := createReserveTestUser(t, 100)
+	reserved, err := TryReserveUserQuota(earlyReclaimUser.Id, 25)
+	require.NoError(t, err)
+	require.True(t, reserved)
+	require.Equal(t, 100, getUserQuotaFromDB(t, earlyReclaimUser.Id))
+	// Simulate another node prematurely reclaiming our marker before flush runs.
+	require.NoError(t, DB.Where("user_id = ? AND instance_id = ?", earlyReclaimUser.Id, walletBatchInstanceID).Delete(&WalletBatchMarker{}).Error)
+	errLogBuf.Reset()
+	batchUpdate()
+	assert.Equal(t, 75, getUserQuotaFromDB(t, earlyReclaimUser.Id), "debit must still commit even when marker was reclaimed early")
+	_, uncertain := walletBatchUncertain.Load(earlyReclaimUser.Id)
+	assert.False(t, uncertain)
+	exists, err := common.RDB.Exists(context.Background(), getUserCacheKey(earlyReclaimUser.Id)).Result()
+	require.NoError(t, err)
+	assert.Zero(t, exists, "user Redis cache must be invalidated after early marker reclaim")
+	assert.Contains(t, errLogBuf.String(), fmt.Sprintf("user_id=%d", earlyReclaimUser.Id))
+	assert.Contains(t, errLogBuf.String(), "delta=-25")
+
+	// 5. M2 + M1: Independent heartbeat renews active markers, and ShutdownBatchUpdater
+	// flushes pending deltas and cleans up only idle markers of this instance.
+	common.BatchUpdateEnabled = true
+	common.BatchUpdateInterval = 60
+	walletBatchMarkerLeaseTTLOverride = 60 * time.Millisecond // heartbeat ticks every 20ms
+	InitBatchUpdater()
+
+	shutdownUser := createReserveTestUser(t, 50)
+	reserved, err = TryReserveUserQuota(shutdownUser.Id, 20)
+	require.NoError(t, err)
+	require.True(t, reserved)
+	require.Equal(t, 50, getUserQuotaFromDB(t, shutdownUser.Id))
+
+	// Set marker updated_at to the past and verify the independent heartbeat renews it.
+	staleTimestamp := now - 100
+	require.NoError(t, DB.Model(&WalletBatchMarker{}).
+		Where("user_id = ? AND instance_id = ?", shutdownUser.Id, walletBatchInstanceID).
+		UpdateColumn("updated_at", staleTimestamp).Error)
+	require.Eventually(t, func() bool {
+		var m WalletBatchMarker
+		if err := DB.Where("user_id = ? AND instance_id = ?", shutdownUser.Id, walletBatchInstanceID).First(&m).Error; err != nil {
+			return false
+		}
+		return m.UpdatedAt == now
+	}, time.Second, 15*time.Millisecond, "independent heartbeat must renew active marker")
+
+	// Also plant an idle leftover marker owned by this instance (no pending delta) to confirm safe cleanup.
+	extraUser := createReserveTestUser(t, 10)
+	require.NoError(t, DB.Create(&WalletBatchMarker{
+		UserID:     extraUser.Id,
+		InstanceID: walletBatchInstanceID,
+		UpdatedAt:  now,
+	}).Error)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	require.NoError(t, ShutdownBatchUpdater(ctx))
+	assert.Equal(t, 30, getUserQuotaFromDB(t, shutdownUser.Id))
+
+	var ownMarkers int64
+	require.NoError(t, DB.Model(&WalletBatchMarker{}).Where("instance_id = ?", walletBatchInstanceID).Count(&ownMarkers).Error)
+	assert.Zero(t, ownMarkers)
+	// Peer's live marker must remain untouched by this instance's shutdown cleanup.
+	require.NoError(t, DB.Model(&WalletBatchMarker{}).Where("instance_id = ?", "live-peer-instance").Count(&remaining).Error)
+	assert.Equal(t, int64(1), remaining)
+}
+
+func TestShutdownBatchUpdaterPreservesMarkerOnUpdateFailure(t *testing.T) {
+	truncateTables(t)
+	resetBatchUpdateTestState(t)
+	useUserCacheMiniRedis(t)
+	common.BatchUpdateEnabled = true
+	common.BatchUpdateInterval = 60
+
+	okUser := createReserveTestUser(t, 100)
+	failUser := createReserveTestUser(t, 100)
+
+	reserved, err := TryReserveUserQuota(okUser.Id, 10)
+	require.NoError(t, err)
+	require.True(t, reserved)
+	reserved, err = TryReserveUserQuota(failUser.Id, 15)
+	require.NoError(t, err)
+	require.True(t, reserved)
+
+	forcedErr := errors.New("forced user quota update failure")
+	callbackName := "test:fail_wallet_batch_user_update"
+	require.NoError(t, DB.Callback().Update().After("gorm:update").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement == nil || tx.Statement.Table != "users" {
+			return
+		}
+		for _, v := range tx.Statement.Vars {
+			if id, ok := v.(int); ok && id == failUser.Id {
+				tx.AddError(forcedErr)
+				return
+			}
+		}
+	}))
+	t.Cleanup(func() { _ = DB.Callback().Update().Remove(callbackName) })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err = ShutdownBatchUpdater(ctx)
+	require.Error(t, err, "ShutdownBatchUpdater must return non-nil error when any user fails to flush")
+	assert.Contains(t, err.Error(), "1 user(s)")
+
+	// The failed user's marker MUST stay alive so cross-instance transfers remain fenced.
+	var failMarkerCount int64
+	require.NoError(t, DB.Model(&WalletBatchMarker{}).
+		Where("user_id = ? AND instance_id = ?", failUser.Id, walletBatchInstanceID).
+		Count(&failMarkerCount).Error)
+	assert.Equal(t, int64(1), failMarkerCount, "marker for unflushed user must not be deleted on shutdown")
+	assert.Equal(t, 100, getUserQuotaFromDB(t, failUser.Id))
+
+	// The healthy user's delta was flushed and its marker was cleaned up.
+	var okMarkerCount int64
+	require.NoError(t, DB.Model(&WalletBatchMarker{}).
+		Where("user_id = ? AND instance_id = ?", okUser.Id, walletBatchInstanceID).
+		Count(&okMarkerCount).Error)
+	assert.Zero(t, okMarkerCount)
+	assert.Equal(t, 90, getUserQuotaFromDB(t, okUser.Id))
 }

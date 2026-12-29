@@ -3,14 +3,17 @@ package controller
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -87,6 +90,12 @@ func TestWriteAuthSessionErrorMapsSessionGrowthLimits(t *testing.T) {
 			expectedStatus: http.StatusTooManyRequests,
 			expectedCode:   "AUTH_SESSION_ISSUANCE_LIMIT",
 		},
+		{
+			name:           "inactive session",
+			err:            model.ErrUserSessionInactive,
+			expectedStatus: http.StatusUnauthorized,
+			expectedCode:   "AUTH_SESSION_REVOKED",
+		},
 	}
 
 	for _, test := range tests {
@@ -152,4 +161,86 @@ func TestSessionLimitDoesNotRecordRejectedLoginAsSuccessful(t *testing.T) {
 	var stored model.User
 	require.NoError(t, db.First(&stored, user.Id).Error)
 	assert.Equal(t, previousLastLoginAt, stored.LastLoginAt)
+}
+
+func TestRefreshAuthMapsInactiveSessionDuringRotationTo401AndClearsCookie(t *testing.T) {
+	previousDB := model.DB
+	previousRedis := common.RedisEnabled
+	previousRDB := common.RDB
+	previousSecret := common.SessionSecret
+	previousSyncFrequency := common.SyncFrequency
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.UserSession{}))
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	model.DB = db
+	common.RedisEnabled = true
+	common.RDB = rdb
+	common.SessionSecret = "refresh-inactive-session-test-secret"
+	common.SyncFrequency = 60
+	t.Cleanup(func() {
+		_ = rdb.Close()
+		_ = sqlDB.Close()
+		model.DB = previousDB
+		common.RedisEnabled = previousRedis
+		common.RDB = previousRDB
+		common.SessionSecret = previousSecret
+		common.SyncFrequency = previousSyncFrequency
+	})
+
+	user := &model.User{
+		Username: "refresh-inactive-user", Password: "unused", Role: common.RoleCommonUser,
+		Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1,
+	}
+	require.NoError(t, db.Create(user).Error)
+	bundle, err := service.CreateLoginSession(user.Id, "password", "127.0.0.1", "agent-a")
+	require.NoError(t, err)
+	// Warm the session cache so GetUserSessionCached sees an active session.
+	_, err = model.GetUserSessionCached(bundle.Session.SID)
+	require.NoError(t, err)
+
+	// Mark the session inactive directly in DB without invalidating Redis so
+	// RotateUserSessionRefresh hits the DB and returns model.ErrUserSessionInactive.
+	require.NoError(t, db.Model(&model.UserSession{}).
+		Where("sid = ?", bundle.Session.SID).
+		Updates(map[string]any{
+			"status":     model.UserSessionStatusRevoked,
+			"revoked_at": time.Now().Unix(),
+		}).Error)
+
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/user/auth/refresh", nil)
+	c.Request.Header.Set("X-Auth-Session", bundle.Session.SID)
+	c.Request.AddCookie(&http.Cookie{Name: service.RefreshCookieName, Value: bundle.RefreshToken})
+
+	RefreshAuth(c)
+
+	assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+	var response struct {
+		Success bool   `json:"success"`
+		Code    string `json:"code"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	assert.False(t, response.Success)
+	assert.Equal(t, "AUTH_SESSION_REVOKED", response.Code)
+
+	setCookies := recorder.Header().Values("Set-Cookie")
+	require.NotEmpty(t, setCookies)
+	var sawClearedRefresh, sawClearedHint bool
+	for _, header := range setCookies {
+		if strings.Contains(header, service.RefreshCookieName+"=") && strings.Contains(header, "Max-Age=0") {
+			sawClearedRefresh = true
+		}
+		if strings.Contains(header, service.SessionHintCookieName+"=") && strings.Contains(header, "Max-Age=0") {
+			sawClearedHint = true
+		}
+	}
+	assert.True(t, sawClearedRefresh, "expected cleared refresh cookie with Max-Age=0, got %v", setCookies)
+	assert.True(t, sawClearedHint, "expected cleared session hint cookie with Max-Age=0, got %v", setCookies)
 }

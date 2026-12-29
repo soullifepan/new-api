@@ -1,7 +1,9 @@
 package model
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -23,6 +25,12 @@ const (
 
 var batchUpdateStores []map[int]int
 var batchUpdateLocks []sync.Mutex
+var batchUpdateRunMu sync.Mutex
+var batchUpdaterMu sync.Mutex
+var batchUpdaterStop chan struct{}
+var batchUpdaterDone chan struct{}
+var walletMarkerHeartbeatStop chan struct{}
+var walletMarkerHeartbeatDone chan struct{}
 
 func init() {
 	for range BatchUpdateTypeCount {
@@ -32,12 +40,113 @@ func init() {
 }
 
 func InitBatchUpdater() {
+	batchUpdaterMu.Lock()
+	if batchUpdaterStop != nil {
+		batchUpdaterMu.Unlock()
+		return
+	}
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	hbStopCh := make(chan struct{})
+	hbDoneCh := make(chan struct{})
+	batchUpdaterStop = stopCh
+	batchUpdaterDone = doneCh
+	walletMarkerHeartbeatStop = hbStopCh
+	walletMarkerHeartbeatDone = hbDoneCh
+	batchUpdaterMu.Unlock()
+
+	interval := time.Duration(max(common.BatchUpdateInterval, 1)) * time.Second
 	gopool.Go(func() {
+		defer close(doneCh)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
 		for {
-			time.Sleep(time.Duration(common.BatchUpdateInterval) * time.Second)
-			batchUpdate()
+			select {
+			case <-stopCh:
+				return
+			case <-ticker.C:
+				batchUpdate()
+			}
 		}
 	})
+
+	hbInterval := walletBatchMarkerHeartbeatInterval()
+	gopool.Go(func() {
+		defer close(hbDoneCh)
+		ticker := time.NewTicker(hbInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-hbStopCh:
+				return
+			case <-ticker.C:
+				renewWalletBatchMarkers(walletBatchNow().Unix())
+			}
+		}
+	})
+}
+
+func ShutdownBatchUpdater(ctx context.Context) error {
+	batchUpdaterMu.Lock()
+	stopCh := batchUpdaterStop
+	doneCh := batchUpdaterDone
+	hbStopCh := walletMarkerHeartbeatStop
+	hbDoneCh := walletMarkerHeartbeatDone
+	batchUpdaterStop = nil
+	batchUpdaterDone = nil
+	walletMarkerHeartbeatStop = nil
+	walletMarkerHeartbeatDone = nil
+	batchUpdaterMu.Unlock()
+
+	// Keep the marker lease heartbeat alive throughout the final flush so
+	// peers never reclaim this instance's markers while shutdown is draining.
+	defer func() {
+		if hbStopCh != nil {
+			close(hbStopCh)
+		}
+		if hbDoneCh != nil {
+			select {
+			case <-hbDoneCh:
+			case <-ctx.Done():
+			}
+		}
+	}()
+
+	if stopCh != nil {
+		close(stopCh)
+	}
+	if doneCh != nil {
+		select {
+		case <-doneCh:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	backoff := 50 * time.Millisecond
+	const maxBackoff = 500 * time.Millisecond
+	for {
+		batchUpdate()
+		cleanupIdleInstanceWalletBatchMarkers()
+
+		total, retryable := countPendingWalletBatchUsers()
+		if total == 0 {
+			return nil
+		}
+		if retryable == 0 {
+			return fmt.Errorf("wallet batch updater shutdown incomplete: %d user(s) still have unflushed deltas", total)
+		}
+
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			remaining, _ := countPendingWalletBatchUsers()
+			return fmt.Errorf("wallet batch updater shutdown timed out with %d user(s) remaining: %w", remaining, ctx.Err())
+		case <-timer.C:
+		}
+		backoff = min(backoff*2, maxBackoff)
+	}
 }
 
 func addNewRecord(type_ int, id int, value int) {
@@ -72,6 +181,9 @@ func pendingBatchUpdateDelta(type_ int, id int) int {
 }
 
 func batchUpdate() {
+	batchUpdateRunMu.Lock()
+	defer batchUpdateRunMu.Unlock()
+
 	// check if there's any data to update
 	hasData := false
 	for i := range BatchUpdateTypeCount {
