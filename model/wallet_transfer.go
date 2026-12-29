@@ -111,10 +111,10 @@ func TransferWalletQuota(sourceID, targetID, actorID, actorRole, quota int, requ
 	}
 	cacheReserved := false
 	if common.RedisEnabled {
-		result, cacheErr := cacheTryReserveUserQuota(sourceID, int64(quota), int64(reserve))
+		result, _, cacheErr := cacheTryReserveUserQuota(sourceID, int64(quota), int64(reserve))
 		if cacheErr == nil && result == cacheQuotaMiss {
 			if _, hydrateErr := GetUserCache(sourceID); hydrateErr == nil {
-				result, cacheErr = cacheTryReserveUserQuota(sourceID, int64(quota), int64(reserve))
+				result, _, cacheErr = cacheTryReserveUserQuota(sourceID, int64(quota), int64(reserve))
 			}
 		}
 		if cacheErr != nil || result == cacheQuotaMiss {

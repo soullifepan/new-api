@@ -2,7 +2,6 @@ package model
 
 import (
 	"errors"
-	"fmt"
 	"sync"
 	"time"
 
@@ -156,6 +155,17 @@ func cleanupStaleWalletBatchMarkers(now int64) {
 	}
 }
 
+func walletBatchUserPendingDelta(userID int) (int, bool) {
+	batchUpdateMu.Lock()
+	defer batchUpdateMu.Unlock()
+	delta1, ok1 := batchUpdateStores[BatchUpdateTypeUserQuota][userID]
+	delta2, ok2 := pendingBatchStores[BatchUpdateTypeUserQuota][userID]
+	if !ok1 && !ok2 {
+		return 0, false
+	}
+	return sumBatchDelta(BatchUpdateTypeUserQuota, userID, delta1, delta2), true
+}
+
 // cleanupIdleInstanceWalletBatchMarkers removes markers owned by this instance
 // only for users with neither pending nor uncertain deltas, acquiring the same
 // per-user lock used by enqueue and flush so in-flight deltas are never exposed.
@@ -172,9 +182,7 @@ func cleanupIdleInstanceWalletBatchMarkers() {
 		lock := walletBatchUserLock(marker.UserID)
 		lock.Lock()
 		_, uncertain := walletBatchUncertain.Load(marker.UserID)
-		batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-		_, hasPending := batchUpdateStores[BatchUpdateTypeUserQuota][marker.UserID]
-		batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
+		_, hasPending := walletBatchUserPendingDelta(marker.UserID)
 		if !uncertain && !hasPending {
 			if err := DB.Where("user_id = ? AND instance_id = ?", marker.UserID, walletBatchInstanceID).
 				Delete(&WalletBatchMarker{}).Error; err != nil {
@@ -184,85 +192,6 @@ func cleanupIdleInstanceWalletBatchMarkers() {
 		}
 		lock.Unlock()
 	}
-}
-
-func countPendingWalletBatchUsers() (total int, retryable int) {
-	batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-	defer batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
-	for id := range batchUpdateStores[BatchUpdateTypeUserQuota] {
-		total++
-		if _, uncertain := walletBatchUncertain.Load(id); !uncertain {
-			retryable++
-		}
-	}
-	return total, retryable
-}
-
-func flushWalletBatch() {
-	renewWalletBatchMarkers(walletBatchNow().Unix())
-
-	batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-	ids := make([]int, 0, len(batchUpdateStores[BatchUpdateTypeUserQuota]))
-	for id := range batchUpdateStores[BatchUpdateTypeUserQuota] {
-		ids = append(ids, id)
-	}
-	batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
-
-	for _, id := range ids {
-		lock := walletBatchUserLock(id)
-		lock.Lock()
-		if _, uncertain := walletBatchUncertain.Load(id); uncertain {
-			lock.Unlock()
-			continue
-		}
-		batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-		delta, exists := batchUpdateStores[BatchUpdateTypeUserQuota][id]
-		batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
-		if !exists {
-			lock.Unlock()
-			continue
-		}
-		var markerReclaimedEarly bool
-		err := DB.Transaction(func(tx *gorm.DB) error {
-			if delta != 0 {
-				result := tx.Model(&User{}).Where("id = ?", id).UpdateColumn("quota", gorm.Expr("quota + ?", delta))
-				if result.Error != nil {
-					return result.Error
-				}
-				if result.RowsAffected != 1 {
-					return gorm.ErrRecordNotFound
-				}
-			}
-			result := tx.Where("user_id = ? AND instance_id = ?", id, walletBatchInstanceID).Delete(&WalletBatchMarker{})
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected == 0 {
-				markerReclaimedEarly = true
-			}
-			return nil
-		})
-		if err != nil {
-			// COMMIT may have succeeded without an acknowledgement. Retrying
-			// could apply the delta twice, so freeze this account for review.
-			walletBatchUncertain.Store(id, struct{}{})
-			common.SysError(fmt.Sprintf("wallet batch outcome is uncertain for user %d; manual reconciliation required: %v", id, err))
-		} else {
-			batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-			delete(batchUpdateStores[BatchUpdateTypeUserQuota], id)
-			batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
-			if markerReclaimedEarly {
-				common.SysError(common.LogText("wallet batch marker missing during flush (reclaimed early): user_id=%d instance_id=%s delta=%d",
-					id, walletBatchInstanceID, delta))
-				if err := invalidateUserCache(id); err != nil {
-					common.SysError(common.LogText("failed to invalidate user cache after early marker reclaim: user_id=%d error=%v", id, err))
-				}
-			}
-		}
-		lock.Unlock()
-	}
-
-	cleanupStaleWalletBatchMarkers(walletBatchNow().Unix())
 }
 
 // getWalletUserCache holds the user row while rebuilding an expired Redis
@@ -296,9 +225,7 @@ func getWalletUserCache(userID int) (*UserBase, error) {
 			return err
 		}
 		if len(markers) != 0 {
-			batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-			delta, queued := batchUpdateStores[BatchUpdateTypeUserQuota][userID]
-			batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
+			delta, queued := walletBatchUserPendingDelta(userID)
 			if len(markers) != 1 || markers[0].InstanceID != walletBatchInstanceID || !queued ||
 				user.Quota < 0 || user.Quota > common.MaxWalletQuota ||
 				delta < -common.MaxWalletQuota || delta > common.MaxWalletQuota {
@@ -333,10 +260,7 @@ func ensureWalletBatchMarker(id int) error {
 	if _, uncertain := walletBatchUncertain.Load(id); uncertain {
 		return ErrWalletTransferUnavailable
 	}
-	batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-	_, exists := batchUpdateStores[BatchUpdateTypeUserQuota][id]
-	batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
-	if exists {
+	if _, exists := walletBatchUserPendingDelta(id); exists {
 		return nil
 	}
 	err := DB.Transaction(func(tx *gorm.DB) error {
@@ -367,8 +291,13 @@ func ensureWalletBatchMarker(id int) error {
 	if err != nil {
 		return err
 	}
-	batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-	batchUpdateStores[BatchUpdateTypeUserQuota][id] = 0
-	batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
+	batchUpdateMu.Lock()
+	if batchUpdateStores[BatchUpdateTypeUserQuota] == nil {
+		batchUpdateStores[BatchUpdateTypeUserQuota] = make(map[int]int)
+	}
+	if _, exists := batchUpdateStores[BatchUpdateTypeUserQuota][id]; !exists {
+		batchUpdateStores[BatchUpdateTypeUserQuota][id] = 0
+	}
+	batchUpdateMu.Unlock()
 	return nil
 }
