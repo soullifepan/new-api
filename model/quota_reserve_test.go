@@ -342,6 +342,10 @@ func TestRejectedWalletReservationPreservesConcurrentBatchDebit(t *testing.T) {
 
 	// The batch writer shares the same live counter. Its debit lands
 	// between our Redis reservation and the failed conditional UPDATE.
+	// Pre-create this instance's batch marker outside the SQLite single-connection
+	// GORM callback so the simulated concurrent batch settlement does not block on
+	// the outer UPDATE's connection.
+	require.NoError(t, ensureWalletBatchMarker(user.Id))
 	const callback = "test:batch_settlement_during_reservation"
 	updates := DB.Callback().Update()
 	require.NoError(t, updates.Before("gorm:update").Register(callback, func(tx *gorm.DB) {

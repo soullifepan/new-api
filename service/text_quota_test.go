@@ -230,6 +230,8 @@ func TestSettlementAfterCacheReload(t *testing.T) {
 
 func TestWalletRefillWithConcurrentBatchSettlement(t *testing.T) {
 	truncate(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.WalletBatchMarker{}))
+	t.Cleanup(func() { _ = model.DB.Exec("DELETE FROM wallet_batch_markers").Error })
 	const id = 975
 	seedUser(t, id, 100)
 	useIndependentAuthSessionRedis(t)
@@ -239,7 +241,12 @@ func TestWalletRefillWithConcurrentBatchSettlement(t *testing.T) {
 
 	// A batch writer sharing this Redis settles against the freshly loaded
 	// balance before the direct writer gets its COMMIT acknowledgement.
+	var fired bool
 	hookSettlementCommit(t, nil, func() error {
+		if fired {
+			return nil
+		}
+		fired = true
 		if _, err := model.GetUserCache(id); err != nil {
 			return err
 		}

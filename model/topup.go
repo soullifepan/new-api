@@ -15,12 +15,12 @@ import (
 )
 
 type TopUp struct {
-	PaidSandbox bool   `json:"paid_sandbox"`
-	PaidAmount  string `json:"paid_amount" gorm:"type:varchar(40)"`
+	PaidSandbox  bool   `json:"paid_sandbox"`
+	PaidAmount   string `json:"paid_amount" gorm:"type:varchar(40)"`
 	PaidCurrency string `json:"paid_currency" gorm:"type:varchar(8)"`
-	Id          int    `json:"id"`
-	UserId      int    `json:"user_id" gorm:"index"`
-	Amount      int64  `json:"amount"`
+	Id           int    `json:"id"`
+	UserId       int    `json:"user_id" gorm:"index"`
+	Amount       int64  `json:"amount"`
 	// Exact wallet credit agreed at checkout. NULL keeps pre-upgrade orders
 	// on their original provider-specific conversion.
 	CreditQuota *int `json:"-" gorm:"type:bigint"`

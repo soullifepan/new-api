@@ -54,7 +54,7 @@ func TestStripePartnerWebhookTransactionRetry(t *testing.T) {
 	engine := gin.New()
 	engine.POST("/stripe", StripeWebhook)
 	operation_setting.USDExchangeRate = 0
-	for _, expected := range []int{http.StatusInternalServerError, http.StatusOK, http.StatusOK} {
+	for _, expected := range []int{http.StatusServiceUnavailable, http.StatusOK, http.StatusOK} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/stripe", bytes.NewReader(payload))
 		req.Header.Set("Stripe-Signature", signed.Header)
@@ -62,7 +62,7 @@ func TestStripePartnerWebhookTransactionRetry(t *testing.T) {
 		require.Equal(t, expected, rec.Code, rec.Body.String())
 		var buyer model.User
 		require.NoError(t, db.First(&buyer, 2).Error)
-		if expected == http.StatusInternalServerError {
+		if expected == http.StatusServiceUnavailable {
 			assert.Zero(t, buyer.Quota)
 		} else {
 			assert.Equal(t, int(common.QuotaPerUnit*10), buyer.Quota)

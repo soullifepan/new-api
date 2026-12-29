@@ -466,7 +466,15 @@ func handleWaffoPancakeOrderCompleted(c *gin.Context, event *service.WaffoPancak
 		return
 	}
 
-	if err := model.RechargeWaffoPancake(tradeNo, model.PartnerPayment{Amount: event.Data.Amount, Currency: event.Data.Currency, Sandbox: strings.EqualFold(strings.TrimSpace(event.Mode), "test")}); err != nil {
+	var partnerPayment []model.PartnerPayment
+	if strings.TrimSpace(event.Data.Amount) != "" || strings.TrimSpace(event.Data.Currency) != "" {
+		partnerPayment = append(partnerPayment, model.PartnerPayment{
+			Amount:   event.Data.Amount,
+			Currency: event.Data.Currency,
+			Sandbox:  strings.EqualFold(strings.TrimSpace(event.Mode), "test"),
+		})
+	}
+	if err := model.RechargeWaffoPancake(tradeNo, partnerPayment...); err != nil {
 		logger.LogError(c.Request.Context(), common.LogText("Waffo Pancake top-up processing failed trade_no=%s event_id=%s order_id=%s client_ip=%s error=%q", tradeNo, event.ID, event.Data.OrderID, c.ClientIP(), err.Error()))
 		c.String(http.StatusInternalServerError, "retry")
 		return

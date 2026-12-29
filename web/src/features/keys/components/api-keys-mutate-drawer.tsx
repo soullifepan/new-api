@@ -187,7 +187,6 @@ export function ApiKeysMutateDrawer({
     () => [{ value: DEFAULT_GROUP, label: t('Follow user group') }, ...groups],
     [groups, t]
   )
-  const backendHasAuto = groups.some((g) => g.value === 'auto')
   const availableAutoGroupNames = useMemo(
     () => groups.filter((group) => group.value !== 'auto').map((g) => g.value),
     [groups]
