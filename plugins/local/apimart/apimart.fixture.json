@@ -697,10 +697,10 @@
       "expected": {"kind": "submit", "model": "nano-banana-ext-am", "action": "image_generation", "requestBody": {"model": "nano-banana-ext-am", "prompt": "cat", "n": 1, "size": "1:1", "resolution": "1k"}}
     },
     {
-      "name": "normalizes Nano Banana 2 half-K extreme-ratio requests",
+      "name": "normalizes Nano Banana 2 half-K standard-ratio requests",
       "hook": "native", "member": "decodeImageGeneration",
-      "args": [{"body": {"kind": "json", "value": {"model": "nano-banana-2-ext-am", "prompt": "  banner  ", "resolution": "0.5K", "size": "8:1", "image_urls": ["https://example.test/ref.png"]}}}],
-      "expected": {"kind": "submit", "model": "nano-banana-2-ext-am", "action": "image_generation", "requestBody": {"model": "nano-banana-2-ext-am", "prompt": "banner", "n": 1, "size": "8:1", "resolution": "0.5k", "image_urls": ["https://example.test/ref.png"]}}
+      "args": [{"body": {"kind": "json", "value": {"model": "nano-banana-2-ext-am", "prompt": "  banner  ", "resolution": "0.5K", "size": "16:9", "image_urls": ["https://example.test/ref.png"]}}}],
+      "expected": {"kind": "submit", "model": "nano-banana-2-ext-am", "action": "image_generation", "requestBody": {"model": "nano-banana-2-ext-am", "prompt": "banner", "n": 1, "size": "16:9", "resolution": "0.5k", "image_urls": ["https://example.test/ref.png"]}}
     },
     {
       "name": "normalizes Nano Banana Pro 4K and preserves disabled options",
@@ -723,8 +723,8 @@
     {
       "name": "accepts the matching Nano Banana 2 vendor ext mapping",
       "hook": "buildSubmitRequest",
-      "args": [{"baseUrl": "https://api.apib.ai", "apiKey": "test-token", "model": "nano-banana-2-ext-am", "upstreamModel": "nano-banana-2-ext", "requestBody": {"model": "nano-banana-2-ext-am", "prompt": "banner", "size": "1:8", "resolution": "2K"}}],
-      "expected": {"url": "https://api.apib.ai/v1/images/generations", "method": "POST", "headers": {"Accept": "application/json", "Content-Type": "application/json", "Authorization": "Bearer test-token"}, "body": {"model": "nano-banana-2-ext", "prompt": "banner", "n": 1, "size": "1:8", "resolution": "2k"}, "action": "image_generation"}
+      "args": [{"baseUrl": "https://api.apib.ai", "apiKey": "test-token", "model": "nano-banana-2-ext-am", "upstreamModel": "nano-banana-2-ext", "requestBody": {"model": "nano-banana-2-ext-am", "prompt": "banner", "size": "1:8", "resolution": "1K"}}],
+      "expected": {"url": "https://api.apib.ai/v1/images/generations", "method": "POST", "headers": {"Accept": "application/json", "Content-Type": "application/json", "Authorization": "Bearer test-token"}, "body": {"model": "nano-banana-2-ext", "prompt": "banner", "n": 1, "size": "1:8", "resolution": "1k"}, "action": "image_generation"}
     },
     {
       "name": "accepts the matching Nano Banana Pro canonical mapping",

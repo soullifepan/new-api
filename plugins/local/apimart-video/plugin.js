@@ -382,7 +382,7 @@ export const meta = {
   name: "AM Video",
   icon: "text:AV",
   description: { en: "Validated AM asynchronous video generation tasks.", zh: "经过逐模型校验的 AM 异步视频生成任务。" },
-  version: "0.5.24",
+  version: "0.5.25",
   author: { name: "Tapcomfy" },
   fetchMode: "per_task",
   allowedHosts: ["api.apib.ai", "api.apimart.ai", "upload.apimart.ai", "cdn.apimart.ai"],
@@ -947,12 +947,7 @@ function studioVideoCatalogModel(id) {
   if (spec.maxAudios > 0) {
     inputSlots.push({ key: "audios", type: "audio", required: false, min_count: 0, max_count: spec.maxAudios, accept: ["audio/*"] });
   }
-  const params = [
-    { key: spec.ratioField, type: "enum", default: spec.ratios[0], options: spec.ratios, label: { "en-US": "Aspect Ratio", "zh-CN": "画幅比例" } },
-    { key: "resolution", type: "enum", default: spec.defaultResolution, options: spec.resolutions, label: { "en-US": "Resolution", "zh-CN": "分辨率" } },
-    { key: "duration", type: "enum", default: spec.defaultDuration, options: spec.durations, label: { "en-US": "Duration (seconds)", "zh-CN": "时长（秒）" } },
-    ...spec.extraParams,
-  ];
+  const params = spec.extraParams.slice();
   const canvasSlots = {
     aspect_ratio: { options: spec.ratios, default: spec.ratios[0] },
     duration: { options: spec.durations, default: spec.defaultDuration },

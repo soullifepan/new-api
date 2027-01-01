@@ -702,7 +702,7 @@ func TestAPIMartMagi2VideoDecodeBillingAndCatalog(t *testing.T) {
 	require.NoError(t, err)
 	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
 	require.NoError(t, err)
-	assert.Equal(t, "0.5.24", plugin.Meta.Version)
+	assert.Equal(t, "0.5.25", plugin.Meta.Version)
 	assert.Contains(t, plugin.Meta.Models, "magi-2-am")
 
 	t.Run("decodeStudioSubmit covers text, frames, reference auto-switch, multimodal and validation", func(t *testing.T) {
@@ -1063,7 +1063,7 @@ func TestAPIMartImageNewModelsStudioAndBoundaries(t *testing.T) {
 	require.NoError(t, err)
 	plugin, err := jsplugin.NewRegistry().Register(string(source), jsplugin.Options{})
 	require.NoError(t, err)
-	assert.Equal(t, "0.14.0", plugin.Meta.Version)
+	assert.Equal(t, "0.14.1", plugin.Meta.Version)
 
 	newModels := []string{
 		"nano-banana-3-am",
@@ -1302,5 +1302,303 @@ func TestAPIMartMidjourneyV9StudioAndBilling(t *testing.T) {
 				require.ErrorContains(t, err, bad.wantErr)
 			})
 		}
+	})
+}
+
+func TestAPIMartNanoBananaRegressions(t *testing.T) {
+	imageSrc, err := os.ReadFile("local/apimart/plugin.js")
+	require.NoError(t, err)
+	imagePlugin, err := jsplugin.NewRegistry().Register(string(imageSrc), jsplugin.Options{})
+	require.NoError(t, err)
+
+	videoSrc, err := os.ReadFile("local/apimart-video/plugin.js")
+	require.NoError(t, err)
+	videoPlugin, err := jsplugin.NewRegistry().Register(string(videoSrc), jsplugin.Options{})
+	require.NoError(t, err)
+
+	t.Run("1. nano-banana-2-1-am rejects 0.5k instead of producing NaN credits while Lite still downgrades to 1k", func(t *testing.T) {
+		_, err := imagePlugin.Engine.CallMember(t.Context(), "native", "decodeImageGeneration", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model": "nano-banana-2-1-am", "prompt": "cat", "resolution": "0.5k", "n": 2,
+			}},
+		})
+		require.ErrorContains(t, err, "unsupported Nano Banana resolution")
+
+		_, err = imagePlugin.Engine.Call(t.Context(), "extractUsage", map[string]any{
+			"model":       "nano-banana-2-1-am",
+			"requestBody": map[string]any{"model": "nano-banana-2-1-am", "prompt": "cat", "resolution": "0.5K", "n": 2},
+		})
+		require.ErrorContains(t, err, "unsupported Nano Banana resolution")
+
+		for _, liteModel := range []string{"nano-banana-2-lite-am", "nano-banana-2-lite-ext-am"} {
+			res, err := imagePlugin.Engine.CallMember(t.Context(), "native", "decodeImageGeneration", map[string]any{
+				"body": map[string]any{"kind": "json", "value": map[string]any{
+					"model": liteModel, "prompt": "cat", "resolution": "0.5K", "n": 2,
+				}},
+			})
+			require.NoError(t, err, liteModel)
+			body := res.(map[string]any)["requestBody"].(map[string]any)
+			assert.Equal(t, "1k", body["resolution"], liteModel)
+		}
+	})
+
+	t.Run("2. nano-banana-2-ext-am and nano-banana-2-1-ext-am reject extreme ratios for non-1k resolutions", func(t *testing.T) {
+		for _, model := range []string{"nano-banana-2-ext-am", "nano-banana-2-1-ext-am"} {
+			for _, ratio := range []string{"1:4", "4:1", "1:8", "8:1"} {
+				for _, res := range []string{"2K", "4K"} {
+					_, err := imagePlugin.Engine.CallMember(t.Context(), "native", "decodeImageGeneration", map[string]any{
+						"body": map[string]any{"kind": "json", "value": map[string]any{
+							"model": model, "prompt": "banner", "size": ratio, "resolution": res,
+						}},
+					})
+					require.ErrorContains(t, err, "unsupported Nano Banana ratio for resolution", "%s %s %s", model, ratio, res)
+				}
+				okRes, err := imagePlugin.Engine.CallMember(t.Context(), "native", "decodeImageGeneration", map[string]any{
+					"body": map[string]any{"kind": "json", "value": map[string]any{
+						"model": model, "prompt": "banner", "size": ratio, "resolution": "1K",
+					}},
+				})
+				require.NoError(t, err, "%s %s 1K", model, ratio)
+				body := okRes.(map[string]any)["requestBody"].(map[string]any)
+				assert.Equal(t, ratio, body["size"])
+				assert.Equal(t, "1k", body["resolution"])
+			}
+		}
+		_, err := imagePlugin.Engine.CallMember(t.Context(), "native", "decodeImageGeneration", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model": "nano-banana-2-ext-am", "prompt": "banner", "size": "8:1", "resolution": "0.5K",
+			}},
+		})
+		require.ErrorContains(t, err, "unsupported Nano Banana ratio for resolution")
+	})
+
+	t.Run("3. nano-banana-3-am Studio image_inpainting cleans conflicting fields and enforces 1k/2k", func(t *testing.T) {
+		res, err := imagePlugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "nano-banana-3-am",
+				"capability": "image_inpainting",
+				"prompt":     "replace background with forest",
+				"inputs": map[string]any{
+					"images": []any{map[string]any{"url": "https://cdn.example/src.png"}},
+					"mask":   []any{map[string]any{"url": "https://cdn.example/mask.png"}},
+				},
+				"params": map[string]any{
+					"size":                "1:1",
+					"resolution":          "2K",
+					"background":          "auto",
+					"task":                "",
+					"google_search":       false,
+					"google_image_search": false,
+				},
+			}},
+		})
+		require.NoError(t, err)
+		body := res.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, "https://cdn.example/mask.png", body["mask_url"])
+		assert.Equal(t, "2k", body["resolution"])
+		assert.NotContains(t, body, "size")
+		assert.NotContains(t, body, "background")
+		assert.NotContains(t, body, "task")
+		assert.NotContains(t, body, "google_search")
+		assert.NotContains(t, body, "google_image_search")
+
+		// Masked editing rejects 4K/8K
+		_, err = imagePlugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "nano-banana-3-am",
+				"capability": "image_inpainting",
+				"prompt":     "replace sky",
+				"inputs": map[string]any{
+					"images": []any{map[string]any{"url": "https://cdn.example/src.png"}},
+					"mask":   []any{map[string]any{"url": "https://cdn.example/mask.png"}},
+				},
+				"params": map[string]any{"size": "1:1", "resolution": "4K", "background": "auto"},
+			}},
+		})
+		require.ErrorContains(t, err, "masked editing resolution must be 1k or 2k")
+
+		// image_layer_decomposition cleans default background/task/search flags
+		layerRes, err := imagePlugin.Engine.CallMember(t.Context(), "native", "decodeStudioSubmit", map[string]any{
+			"body": map[string]any{"kind": "json", "value": map[string]any{
+				"model":      "nano-banana-3-am",
+				"capability": "image_layer_decomposition",
+				"prompt":     "split foreground and background",
+				"inputs": map[string]any{
+					"images": []any{map[string]any{"url": "https://cdn.example/src.png"}},
+				},
+				"params": map[string]any{
+					"size":                "16:9",
+					"resolution":          "2K",
+					"background":          "auto",
+					"task":                "",
+					"google_search":       false,
+					"google_image_search": false,
+				},
+			}},
+		})
+		require.NoError(t, err)
+		layerBody := layerRes.(map[string]any)["requestBody"].(map[string]any)
+		assert.Equal(t, true, layerBody["layer_decomposition"])
+		assert.Equal(t, "16:9", layerBody["size"])
+		assert.NotContains(t, layerBody, "background")
+		assert.NotContains(t, layerBody, "task")
+		assert.NotContains(t, layerBody, "google_search")
+		assert.NotContains(t, layerBody, "google_image_search")
+	})
+
+	t.Run("4. studioCatalog omits duplicate resolution_matrix axis fields and exposes NB3 slots/ratioField/rules", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			plugin *jsplugin.LoadedPlugin
+		}{
+			{"am-image", imagePlugin},
+			{"am-video", videoPlugin},
+		} {
+			exported, err := tc.plugin.Engine.Export(t.Context(), "studioCatalog")
+			require.NoError(t, err, tc.name)
+			models := exported.(map[string]any)["models"].([]any)
+			for _, rawModel := range models {
+				m := rawModel.(map[string]any)
+				rm, ok := m["resolution_matrix"].(map[string]any)
+				if !ok {
+					continue
+				}
+				axes, ok := rm["axes"].(map[string]any)
+				if !ok {
+					continue
+				}
+				axisFields := map[string]bool{}
+				for _, rawAxis := range axes {
+					if axis, ok := rawAxis.(map[string]any); ok {
+						if field, ok := axis["api_field"].(string); ok && field != "" {
+							axisFields[field] = true
+						}
+					}
+				}
+				params, _ := m["parameters"].([]any)
+				for _, rawParam := range params {
+					p := rawParam.(map[string]any)
+					key := p["key"].(string)
+					assert.False(t, axisFields[key], "%s model %s duplicates axis field %q in parameters", tc.name, m["id"], key)
+				}
+			}
+		}
+
+		// Verify NB3 input slots, NB3 Ext ratioField=aspect_ratio, and NB2/NB2.1 Ext extreme-ratio rules
+		exported, err := imagePlugin.Engine.Export(t.Context(), "studioCatalog")
+		require.NoError(t, err)
+		byID := map[string]map[string]any{}
+		for _, raw := range exported.(map[string]any)["models"].([]any) {
+			m := raw.(map[string]any)
+			byID[m["id"].(string)] = m
+		}
+
+		nb3 := byID["nano-banana-3-am"]
+		nb3Slots := nb3["canvas_slots"].(map[string]any)["input_slots"].([]any)
+		slotKeys := make([]string, 0, len(nb3Slots))
+		for _, rawSlot := range nb3Slots {
+			slotKeys = append(slotKeys, rawSlot.(map[string]any)["key"].(string))
+		}
+		assert.Contains(t, slotKeys, "images")
+		assert.Contains(t, slotKeys, "videos")
+		assert.Contains(t, slotKeys, "documents")
+
+		nb3Ext := byID["nano-banana-3-ext-am"]
+		nb3ExtAxes := nb3Ext["resolution_matrix"].(map[string]any)["axes"].(map[string]any)
+		assert.Equal(t, "aspect_ratio", nb3ExtAxes["ratio_axis"].(map[string]any)["api_field"])
+		assert.Equal(t, "aspect_ratio", nb3ExtAxes["aspect_ratio_axis"].(map[string]any)["api_field"])
+
+		for _, extID := range []string{"nano-banana-2-ext-am", "nano-banana-2-1-ext-am"} {
+			rules, ok := byID[extID]["rules"].([]any)
+			require.True(t, ok, extID)
+			assert.Len(t, rules, 4, "%s should expose 4 extreme-ratio 1K lock rules", extID)
+		}
+	})
+
+	t.Run("5. all 6 Nano Banana Official models wait at 99% IN_PROGRESS until credits_cost or cost is settled", func(t *testing.T) {
+		officialModels := []string{
+			"nano-banana-am",
+			"nano-banana-2-am",
+			"nano-banana-pro-am",
+			"nano-banana-2-lite-am",
+			"nano-banana-2-1-am",
+			"nano-banana-3-am",
+		}
+		for _, model := range officialModels {
+			pendingRes, err := imagePlugin.Engine.Call(t.Context(), "parseTaskResult",
+				map[string]any{"model": model},
+				map[string]any{"code": 200, "data": map[string]any{
+					"status": "completed",
+					"result": map[string]any{"images": []any{map[string]any{"url": []any{"https://cdn.example/out.png"}}}},
+				}},
+			)
+			require.NoError(t, err, model)
+			assert.Equal(t, map[string]any{"status": "IN_PROGRESS", "progress": "99%", "reason": ""}, pendingRes, "%s without cost must stay IN_PROGRESS 99%%", model)
+
+			nullRes, err := imagePlugin.Engine.Call(t.Context(), "parseTaskResult",
+				map[string]any{"model": model},
+				map[string]any{"code": 200, "data": map[string]any{
+					"status":       "completed",
+					"credits_cost": nil,
+					"result":       map[string]any{"images": []any{map[string]any{"url": []any{"https://cdn.example/out.png"}}}},
+				}},
+			)
+			require.NoError(t, err, model)
+			assert.Equal(t, map[string]any{"status": "IN_PROGRESS", "progress": "99%", "reason": ""}, nullRes, "%s with null credits_cost must stay IN_PROGRESS 99%%", model)
+
+			settledRes, err := imagePlugin.Engine.Call(t.Context(), "parseTaskResult",
+				map[string]any{"model": model},
+				map[string]any{"code": 200, "data": map[string]any{
+					"status":       "completed",
+					"credits_cost": 0.4,
+					"result":       map[string]any{"images": []any{map[string]any{"url": []any{"https://cdn.example/out.png"}}}},
+				}},
+			)
+			require.NoError(t, err, model)
+			assert.Equal(t, map[string]any{"status": "SUCCESS", "progress": "100%", "reason": ""}, settledRes, "%s with settled credits_cost must complete", model)
+		}
+	})
+
+	t.Run("6. providerImageURLs / listArtifacts supports string image.url", func(t *testing.T) {
+		artifactsRes, err := imagePlugin.Engine.Call(t.Context(), "listArtifacts", map[string]any{
+			"status": "SUCCESS",
+			"data": map[string]any{
+				"code": 200,
+				"data": map[string]any{
+					"status": "completed",
+					"result": map[string]any{
+						"images": []any{
+							map[string]any{"url": "https://cdn.example/single.png"},
+							map[string]any{"url": []any{"https://cdn.example/array.png"}},
+						},
+					},
+				},
+			},
+		})
+		require.NoError(t, err)
+		artifacts := artifactsRes.([]any)
+		require.Len(t, artifacts, 2)
+		assert.Equal(t, "image", artifacts[0].(map[string]any)["type"])
+		assert.Equal(t, "image", artifacts[1].(map[string]any)["type"])
+
+		firstKey := artifacts[0].(map[string]any)["key"].(string)
+		contentReq, err := imagePlugin.Engine.Call(t.Context(), "buildContentRequest", map[string]any{
+			"artifactKey":   firstKey,
+			"clientRequest": map[string]any{"method": "GET"},
+			"data": map[string]any{
+				"code": 200,
+				"data": map[string]any{
+					"status": "completed",
+					"result": map[string]any{
+						"images": []any{
+							map[string]any{"url": "https://cdn.example/single.png"},
+							map[string]any{"url": []any{"https://cdn.example/array.png"}},
+						},
+					},
+				},
+			},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "https://cdn.example/single.png", contentReq.(map[string]any)["url"])
 	})
 }

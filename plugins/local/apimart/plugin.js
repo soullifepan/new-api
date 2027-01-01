@@ -184,7 +184,7 @@ export const meta = {
     en: "AM asynchronous image generation tasks",
     zh: "AM 异步图片生成任务",
   },
-  version: "0.14.0",
+  version: "0.14.1",
   author: { name: "Tapcomfy" },
   fetchMode: "per_task",
   usageProfiles: (function () {
@@ -458,6 +458,9 @@ const GPT_25_EXT_RATIOS = ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "
 const GPT_26_EXT_RATIOS = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "21:9"];
 const NB_RATIOS_11 = ["auto", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
 const NB_RATIOS_15 = [...NB_RATIOS_11, "1:4", "4:1", "1:8", "8:1"];
+const NB_EXTREME_RATIO_1K_RULES = ["1:4", "4:1", "1:8", "8:1"].map(function (ratio) {
+  return { when: { size: ratio }, lock_params: { resolution: "1K" } };
+});
 const SEEDREAM_RATIOS = ["auto", "1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "2:1", "1:2", "21:9"];
 const MUSE_IMAGE_RATIOS = ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"];
 const FLUX3_RATIOS = ["auto", "1:1", "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2", "9:21"];
@@ -569,19 +572,22 @@ const IMAGE_CATALOG_SPECS = {
   "nano-banana-am": { resolutions: ["1K"], ratios: NB_RATIOS_11, quantities: [1], maxImages: 14, extraParams: [] },
   "nano-banana-ext-am": { resolutions: ["1K"], ratios: NB_RATIOS_11, quantities: [1], maxImages: 14, extraParams: [] },
   "nano-banana-2-am": { resolutions: ["0.5K", "1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [] },
-  "nano-banana-2-ext-am": { resolutions: ["0.5K", "1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-2-ext-am": { resolutions: ["0.5K", "1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [], rules: NB_EXTREME_RATIO_1K_RULES },
   "nano-banana-2-1-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1, 2, 3, 4], maxImages: 14, extraParams: [] },
-  "nano-banana-2-1-ext-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [] },
+  "nano-banana-2-1-ext-am": { resolutions: ["1K", "2K", "4K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, extraParams: [], rules: NB_EXTREME_RATIO_1K_RULES },
   "nano-banana-3-am": {
-    resolutions: ["1K", "2K", "4K", "8K"], ratios: NB_RATIOS_15, quantities: [1, 2, 3, 4], maxImages: 14,
+    resolutions: ["1K", "2K", "4K", "8K"], ratios: NB_RATIOS_15, quantities: [1, 2, 3, 4], maxImages: 14, maxVideos: 10, maxDocuments: 10,
     capabilities: ["text_to_image", "image_to_image", "image_inpainting", "image_upscale", "image_layer_decomposition"],
     capabilityInputSlots: {
-      text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
-      image_to_image: { images: { min: 1, max: 14 }, text: { required: true } },
+      text_to_image: { images: { min: 0, max: 0 }, videos: { min: 0, max: 10 }, documents: { min: 0, max: 10 }, text: { required: true } },
+      image_to_image: { images: { min: 1, max: 14 }, videos: { min: 0, max: 10 }, documents: { min: 0, max: 10 }, text: { required: true } },
       image_inpainting: { images: { min: 1, max: 14 }, mask: { min: 1, max: 1 }, text: { required: true } },
       image_upscale: { images: { min: 1, max: 14 }, text: { required: false } },
       image_layer_decomposition: { images: { min: 1, max: 1 }, text: { required: true } },
     },
+    rules: [
+      { when: { capability: "image_upscale" }, override_prompt_required: false },
+    ],
     extraParams: [
       { key: "thinking_level", type: "enum", default: "medium", options: ["minimal", "medium", "high"], label: { "en-US": "Thinking Level", "zh-CN": "推理深度" } },
       { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
@@ -596,14 +602,17 @@ const IMAGE_CATALOG_SPECS = {
     ],
   },
   "nano-banana-3-ext-am": {
-    resolutions: ["1K", "2K", "4K", "8K"], ratios: NB_RATIOS_15, quantities: [1], maxImages: 14,
+    resolutions: ["1K", "2K", "4K", "8K"], ratioField: "aspect_ratio", ratios: NB_RATIOS_15, quantities: [1], maxImages: 14, maxVideos: 10, maxDocuments: 10,
     capabilities: ["text_to_image", "image_to_image", "image_upscale", "image_layer_decomposition"],
     capabilityInputSlots: {
-      text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
-      image_to_image: { images: { min: 1, max: 14 }, text: { required: true } },
+      text_to_image: { images: { min: 0, max: 0 }, videos: { min: 0, max: 10 }, documents: { min: 0, max: 10 }, text: { required: true } },
+      image_to_image: { images: { min: 1, max: 14 }, videos: { min: 0, max: 10 }, documents: { min: 0, max: 10 }, text: { required: true } },
       image_upscale: { images: { min: 1, max: 14 }, text: { required: false } },
       image_layer_decomposition: { images: { min: 0, max: 14 }, text: { required: true } },
     },
+    rules: [
+      { when: { capability: "image_upscale" }, override_prompt_required: false },
+    ],
     extraParams: [
       { key: "thinking_level", type: "enum", default: "medium", options: ["minimal", "medium", "high"], label: { "en-US": "Thinking Level", "zh-CN": "推理深度" } },
       { key: "background", type: "enum", default: "auto", options: ["auto", "opaque", "transparent"], label: { "en-US": "Background", "zh-CN": "背景" } },
@@ -771,21 +780,24 @@ function studioImageCatalogModel(id) {
   };
   const capabilities = spec.capabilities || ["text_to_image", "image_to_image"];
   const maxCount = spec.quantities[spec.quantities.length - 1];
+  const ratioField = spec.ratioField || "size";
   const defaultRatio = spec.ratios.includes("1:1") ? "1:1" : spec.ratios[0];
   const qualityParam = spec.extraParams.find(function (p) { return p.key === "quality"; });
-  const inputSlots = spec.maxImages > 0
-    ? [{ key: "images", type: "image", required: false, min_count: 0, max_count: spec.maxImages, accept: ["image/*"] }]
-    : [];
+  const inputSlots = [];
+  if (spec.maxImages > 0) {
+    inputSlots.push({ key: "images", type: "image", required: false, min_count: 0, max_count: spec.maxImages, accept: ["image/*"] });
+  }
+  if (spec.maxVideos > 0) {
+    inputSlots.push({ key: "videos", type: "video", required: false, min_count: 0, max_count: spec.maxVideos, accept: ["video/*"] });
+  }
+  if (spec.maxDocuments > 0) {
+    inputSlots.push({ key: "documents", type: "document", required: false, min_count: 0, max_count: spec.maxDocuments, accept: ["application/pdf", "text/*"] });
+  }
   const capabilityInputSlots = spec.capabilityInputSlots || {
     text_to_image: { images: { min: 0, max: 0 }, text: { required: true } },
     image_to_image: { images: { min: 1, max: spec.maxImages }, text: { required: true } },
   };
-  const params = [
-    { key: "size", type: "enum", default: defaultRatio, options: spec.ratios, label: { "en-US": "Aspect Ratio", "zh-CN": "画幅比例" } },
-    { key: "resolution", type: "enum", default: spec.resolutions[0], options: spec.resolutions, label: { "en-US": "Resolution", "zh-CN": "分辨率" } },
-    { key: "n", type: "enum", default: spec.quantities[0], min: spec.quantities[0], max: maxCount, step: 1, options: spec.quantities, label: { "en-US": "Image Count", "zh-CN": "生成张数" } },
-    ...spec.extraParams,
-  ];
+  const params = spec.extraParams.slice();
   return {
     id: id,
     display_name: { "en-US": enName, "zh-CN": zhName },
@@ -807,12 +819,13 @@ function studioImageCatalogModel(id) {
       strategy: "split",
       axes: {
         quality_axis: { api_field: "resolution", default: spec.resolutions[0], options: spec.resolutions },
-        ratio_axis: { api_field: "size", default: defaultRatio, options: spec.ratios },
-        aspect_ratio_axis: { api_field: "size", default: defaultRatio, options: spec.ratios },
+        ratio_axis: { api_field: ratioField, default: defaultRatio, options: spec.ratios },
+        aspect_ratio_axis: { api_field: ratioField, default: defaultRatio, options: spec.ratios },
         quantity_axis: { api_field: "n", unit: "张", default: spec.quantities[0], options: spec.quantities },
       },
     },
     parameters: params,
+    rules: spec.rules || [],
   };
 }
 
@@ -904,7 +917,7 @@ function normalizedRatio(value, ratios, errorMessage) {
 function normalizedNanoBananaRatio(value, model, resolution) {
   const ratio = normalizedRatio(value, nanoBanana2Ratios, "unsupported Nano Banana ratio");
   const extremeRatio = ["1:4", "4:1", "1:8", "8:1"].includes(ratio);
-  if (model === "nano-banana-2-1-ext-am" && extremeRatio && resolution !== "1k") {
+  if ((model === "nano-banana-2-1-ext-am" || model === "nano-banana-2-ext-am") && extremeRatio && resolution !== "1k") {
     throw new Error("unsupported Nano Banana ratio for resolution");
   }
   if (!["nano-banana-2-ext-am", "nano-banana-2-am", "nano-banana-2-1-am", "nano-banana-2-1-ext-am"].includes(model) && extremeRatio) {
@@ -1764,7 +1777,8 @@ function normalizeAPIMartModelRequest(model, request) {
       throw new Error(banana.maxImages === 1 ? "n must be 1" : "n must be an integer between 1 and 4");
     }
     const resolution = request.resolution === undefined ? "1k" : trimmed(request.resolution).toLowerCase();
-    const acceptedResolutions = banana.maxImages === 4 ? ["0.5k", "1k", "2k", "4k"] : banana.resolutions;
+    const isLite = model === "nano-banana-2-lite-am" || model === "nano-banana-2-lite-ext-am";
+    const acceptedResolutions = isLite ? ["0.5k", "1k", "2k", "4k"] : banana.resolutions;
     if (!acceptedResolutions.includes(resolution)) throw new Error("unsupported Nano Banana resolution");
     const defaultSize = ["nano-banana-2-1-am", "nano-banana-2-1-ext-am"].includes(model) ? "auto" : "1:1";
     const output = {
@@ -1772,7 +1786,7 @@ function normalizeAPIMartModelRequest(model, request) {
       prompt: prompt,
       n: count,
       size: request.size === undefined ? defaultSize : normalizedNanoBananaRatio(request.size, model, resolution),
-      resolution: banana.maxImages === 4 && model !== "nano-banana-2-1-am" ? "1k" : resolution,
+      resolution: isLite ? "1k" : resolution,
     };
     const images = imageURLs(request.image_urls, 14);
     if (images) output.image_urls = images;
@@ -2387,20 +2401,25 @@ function perImageCompletedUsage(ctx, model, body, maxImages) {
   return { images: urls.size, resolution: submission.resolution };
 }
 
+function nanoBananaOfficialActualCredits(data) {
+  if (data.credits_cost !== undefined) {
+    const credits = data.credits_cost;
+    if (typeof credits !== "number" || !Number.isFinite(credits) || credits < 0 || credits > 64) return null;
+    return credits;
+  }
+  const cost = data.cost;
+  if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0 || cost > 6.4) return null;
+  return cost * 10;
+}
+
 function nanoBanana3OfficialCompletedUsage(body) {
   const data = proCompletionData(body);
   const status = trimmed(data.status).toLowerCase();
   if (body && body.code !== undefined && body.code !== 200) return null;
   if (["failed", "failure", "cancelled", "canceled"].includes(status)) return { upstream_credits: 0 };
   if (!["completed", "success"].includes(status)) return null;
-  if (data.credits_cost !== undefined) {
-    const credits = data.credits_cost;
-    if (typeof credits !== "number" || !Number.isFinite(credits) || credits < 0 || credits > 64) return null;
-    return { upstream_credits: credits };
-  }
-  const cost = data.cost;
-  if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0 || cost > 6.4) return null;
-  return { upstream_credits: cost * 10 };
+  const credits = nanoBananaOfficialActualCredits(data);
+  return credits === null ? null : { upstream_credits: credits };
 }
 
 function nanoBanana3ExtCompletedUsage(ctx, body) {
@@ -2433,14 +2452,8 @@ function nanoBananaCompletedUsage(ctx, model, body) {
     // The user-selected contract is actual task cost, not reconstructed tokens.
     // Reuse the existing APIMart official-credit safety ceiling (64 credits).
     // Missing/malformed values must not coerce to zero or refund the reservation.
-    if (data.credits_cost !== undefined) {
-      const credits = data.credits_cost;
-      if (typeof credits !== "number" || !Number.isFinite(credits) || credits < 0 || credits > 64) return null;
-      return { upstream_credits: credits };
-    }
-    const cost = data.cost;
-    if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0 || cost > 6.4) return null;
-    return { upstream_credits: cost * 10 };
+    const credits = nanoBananaOfficialActualCredits(data);
+    return credits === null ? null : { upstream_credits: credits };
   }
   let submission = ctx.state && ctx.state.billing_usage;
   if (!submission || !Number.isInteger(submission.images) || submission.images < 1 || submission.images > config.maxImages || !config.resolutions.includes(submission.resolution)) {
@@ -2506,8 +2519,9 @@ function providerImageURLs(task) {
   const images = result && Array.isArray(result.images) ? result.images : [];
   const urls = [];
   for (const image of images) {
-    if (!image || typeof image !== "object" || !Array.isArray(image.url)) continue;
-    for (const url of image.url) {
+    if (!image || typeof image !== "object") continue;
+    const rawURLs = Array.isArray(image.url) ? image.url : (typeof image.url === "string" ? [image.url] : []);
+    for (const url of rawURLs) {
       if (trimmed(url)) urls.push(trimmed(url));
     }
   }
@@ -2686,6 +2700,10 @@ export function parseTaskResult(ctx, body) {
     if (ctx.model !== gpt25Ext && gpt25ActualCredits(data) === null) return { status: "IN_PROGRESS", progress: "99%", reason: "" };
     if (ctx.model === gpt25Ext && gpt25DeliveredCount(ctx, data) === null) return { status: "UNKNOWN", reason: "invalid delivered image count" };
   }
+  const isNanoBananaOfficial = ctx.model === nanoBanana3Official || Boolean(nanoBananaModels.get(ctx.model) && nanoBananaModels.get(ctx.model).credits);
+  if (isNanoBananaOfficial && ["completed", "success"].includes(trimmed(data.status).toLowerCase())) {
+    if (nanoBananaOfficialActualCredits(data) === null) return { status: "IN_PROGRESS", progress: "99%", reason: "" };
+  }
   const statuses = {
     submitted: "SUBMITTED",
     queued: "SUBMITTED",
@@ -2814,6 +2832,7 @@ export const native = {
           }
         }
       } else if (model === nanoBanana3Official || model === nanoBanana3Ext) {
+        const hasMask = Boolean(trimmed(flat.mask_url) || trimmed(flat.mask));
         if (capability === "image_upscale") {
           if (model === nanoBanana3Official) flat.task = "upscale";
           else flat.generation_type = "upscale";
@@ -2823,10 +2842,25 @@ export const native = {
           delete flat.background;
           delete flat.thinking_level;
           delete flat.media_resolution;
-        } else if (capability === "image_layer_decomposition") {
-          flat.layer_decomposition = true;
-          if (model === nanoBanana3Official && (flat.background === "auto" || flat.background === "")) {
+        } else if (model === nanoBanana3Official && (capability === "image_inpainting" || hasMask)) {
+          if (!hasMask) throw new Error("mask_url is required for image_inpainting");
+          delete flat.size;
+          delete flat.aspect_ratio;
+          if (flat.background === "auto" || flat.background === "") {
             delete flat.background;
+          }
+          delete flat.task;
+          delete flat.google_search;
+          delete flat.google_image_search;
+        } else if (capability === "image_layer_decomposition" || flat.layer_decomposition === true) {
+          flat.layer_decomposition = true;
+          if (model === nanoBanana3Official) {
+            if (flat.background === "auto" || flat.background === "") {
+              delete flat.background;
+            }
+            delete flat.task;
+            if (flat.google_search === false) delete flat.google_search;
+            if (flat.google_image_search === false) delete flat.google_image_search;
           }
         }
       }

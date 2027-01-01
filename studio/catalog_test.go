@@ -754,8 +754,16 @@ func TestAllMigratedPluginsStudioCatalogAggregation(t *testing.T) {
 		}
 		require.NotNil(t, draftParam, "%s must declare draft parameter", id)
 		assert.Equal(t, false, draftParam.Default, "%s draft default must be false", id)
-		require.NotNil(t, resParam, "%s must declare resolution parameter", id)
-		assert.Equal(t, "720p", resParam.Default, "%s resolution default must be 720p", id)
+		if id == "seedance-2.5-am" {
+			assert.Nil(t, resParam, "%s must not duplicate resolution axis field in parameters", id)
+			rm, ok := m.ResolutionMatrix.(map[string]any)
+			require.True(t, ok, "%s must declare resolution_matrix", id)
+			axes := rm["axes"].(map[string]any)
+			assert.Equal(t, "720p", axes["quality_axis"].(map[string]any)["default"], "%s quality_axis default must be 720p", id)
+		} else {
+			require.NotNil(t, resParam, "%s must declare resolution parameter", id)
+			assert.Equal(t, "720p", resParam.Default, "%s resolution default must be 720p", id)
+		}
 		hasDraftLock := false
 		for _, rawRule := range m.Rules {
 			rule, ok := rawRule.(map[string]any)
